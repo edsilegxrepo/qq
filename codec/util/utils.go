@@ -3,14 +3,20 @@ package util
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-// DisableAutoConvert determines if string values in parser codecs are converted automatically.
-var DisableAutoConvert bool
+var disableAutoConvert atomic.Bool
+
+// SetDisableAutoConvert controls whether ParseValue disables automatic type
+// coercion in flat-file parsers.
+func SetDisableAutoConvert(disable bool) {
+	disableAutoConvert.Store(disable)
+}
 
 func ParseValue(value string) any {
-	if DisableAutoConvert {
+	if disableAutoConvert.Load() {
 		return value
 	}
 	value = strings.TrimSpace(value)

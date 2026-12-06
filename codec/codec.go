@@ -208,5 +208,5 @@ func SetPreserveKeyOrder(preserve bool) {
 }
 
 func SetDisableAutoConvert(disable bool) {
-	util.DisableAutoConvert = disable
+	util.SetDisableAutoConvert(disable)
 }

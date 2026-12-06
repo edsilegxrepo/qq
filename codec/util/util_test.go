@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseValue(t *testing.T) {
-	DisableAutoConvert = false
+	SetDisableAutoConvert(false)
 	if v := ParseValue("123"); v != 123 {
 		t.Errorf("expected 123, got %v", v)
 	}
@@ -21,10 +21,12 @@ func TestParseValue(t *testing.T) {
 		t.Errorf("expected parsed date, got %v", v)
 	}
 
-	DisableAutoConvert = true
-	defer func() { DisableAutoConvert = false }()
-	if v := ParseValue("123"); v != "123" {
-		t.Errorf("expected string '123' when disabled, got %v", v)
+	SetDisableAutoConvert(true)
+	defer SetDisableAutoConvert(false)
+	for _, input := range []string{"123", "true", "F", "12.34", " 007 "} {
+		if v := ParseValue(input); v != input {
+			t.Errorf("ParseValue(%q) with SetDisableAutoConvert(true) = %#v, want %q", input, v, input)
+		}
 	}
 }
 
