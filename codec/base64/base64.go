@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	qqjson "github.com/JFryy/qq/codec/json"
-	"github.com/goccy/go-json"
 )
 
 // Codec handles base64 encoding/decoding
@@ -30,7 +29,7 @@ func (c *Codec) Unmarshal(data []byte, v interface{}) error {
 // Marshal converts data to JSON and encodes as base64
 func (c *Codec) Marshal(v interface{}) ([]byte, error) {
 	// Marshal to JSON first
-	jsonData, err := json.Marshal(v)
+	jsonData, err := qqjson.MarshalCompact(v)
 	if err != nil {
 		return nil, err
 	}

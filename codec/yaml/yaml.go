@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math/big"
 	"time"
 
 	"github.com/JFryy/qq/codec/keyorder"
+	"github.com/JFryy/qq/codec/util"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -24,51 +26,8 @@ func SetIndent(n int) {
 // For multi-document YAML (separated by ---), it returns an array of documents.
 // For single-document YAML, it returns the document as-is.
 func (c Codec) Unmarshal(data []byte, v any) error {
-	if keyorder.Recording() {
-		return unmarshalRecordingOrder(data, v)
-	}
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-
-	// Try to decode the first document
-	var firstDoc any
-	err := decoder.Decode(&firstDoc)
-	if err != nil {
-		return err
-	}
-
-	// Try to decode a second document to check if this is multi-document YAML
-	var secondDoc any
-	err = decoder.Decode(&secondDoc)
-	if err == io.EOF {
-		// Only one document, return it directly
-		return setInterface(v, firstDoc)
-	}
-	if err != nil {
-		return err
-	}
-
-	// Multiple documents exist, collect them all into an array
-	docs := []any{firstDoc, secondDoc}
-
-	// Continue reading remaining documents
-	for {
-		var doc any
-		err := decoder.Decode(&doc)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		docs = append(docs, doc)
-	}
-
-	return setInterface(v, docs)
-}
-
-// unmarshalRecordingOrder decodes like Unmarshal, through yaml.Node so that
-// the key order of each mapping can be recorded on the decoded maps.
-func unmarshalRecordingOrder(data []byte, v any) error {
+	// Decode once through yaml.Node so large integer literals can be restored
+	// without a second parse, and key order can be recorded when enabled.
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var docs []any
 	var nodes []*yaml.Node
@@ -99,18 +58,85 @@ func unmarshalRecordingOrder(data []byte, v any) error {
 	}
 
 	if len(nodes) == 1 {
-		err = recordKeyOrder(nodes[0], normalized)
+		normalized, err = restoreBigInts(nodes[0], normalized)
 	} else {
-		for i, doc := range normalized.([]any) {
-			if err = recordKeyOrder(nodes[i], doc); err != nil {
+		docSlice := normalized.([]any)
+		for i, doc := range docSlice {
+			if docSlice[i], err = restoreBigInts(nodes[i], doc); err != nil {
 				break
 			}
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("yaml: recording key order: %w", err)
+		return err
+	}
+
+	if keyorder.Recording() {
+		if len(nodes) == 1 {
+			err = recordKeyOrder(nodes[0], normalized)
+		} else {
+			for i, doc := range normalized.([]any) {
+				if err = recordKeyOrder(nodes[i], doc); err != nil {
+					break
+				}
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("yaml: recording key order: %w", err)
+		}
 	}
 	return assign(v, normalized)
+}
+
+// restoreBigInts replaces float64 values decoded from plain untagged integer
+// scalars with exact *big.Int values (preserving explicit !!float tags).
+func restoreBigInts(node *yaml.Node, value any) (any, error) {
+	node = resolveNode(node)
+	switch node.Kind {
+	case yaml.MappingNode:
+		m, ok := value.(map[string]any)
+		if !ok {
+			return value, nil
+		}
+		keys, values, err := mappingEntries(node)
+		if err != nil {
+			return nil, err
+		}
+		for i, key := range keys {
+			item, ok := m[key]
+			if !ok {
+				continue
+			}
+			if m[key], err = restoreBigInts(values[i], item); err != nil {
+				return nil, err
+			}
+		}
+	case yaml.SequenceNode:
+		items, ok := value.([]any)
+		if !ok || len(items) != len(node.Content) {
+			return value, nil
+		}
+		for i, item := range items {
+			restored, err := restoreBigInts(node.Content[i], item)
+			if err != nil {
+				return nil, err
+			}
+			items[i] = restored
+		}
+	case yaml.ScalarNode:
+		// go.yaml.in/yaml decodes integers above uint64 as float64, and above
+		// float64 (~308 digits) falls back to string. Restore both when the
+		// scalar is plain and untagged.
+		if node.Style == 0 {
+			switch value.(type) {
+			case float64, string:
+				if n, ok := util.ParseInteger(node.Value); ok {
+					return util.NormalizeBigInt(n), nil
+				}
+			}
+		}
+	}
+	return value, nil
 }
 
 // recordKeyOrder records the key order of each mapping in node on the matching
@@ -228,16 +254,6 @@ func nodeKey(node *yaml.Node) (string, error) {
 	return mapKey(key), nil
 }
 
-// setInterface sets the value of v to val
-func setInterface(v, val any) error {
-	// Normalize types to be compatible with gojq/JSON
-	normalized, err := normalizeTypes(val)
-	if err != nil {
-		return err
-	}
-	return assign(v, normalized)
-}
-
 // assign sets v, a pointer, to the normalized value.
 func assign(v, normalized any) error {
 	// v is a pointer to any, so we need to set it properly
@@ -247,7 +263,7 @@ func assign(v, normalized any) error {
 		return nil
 	default:
 		// If it's a specific type, unmarshal val into it
-		b, err := yaml.Marshal(normalized)
+		b, err := marshalIndent(normalized)
 		if err != nil {
 			return err
 		}
@@ -270,10 +286,7 @@ func normalizeTypes(val any) (any, error) {
 	case uint32:
 		return int(v), nil
 	case uint64:
-		if v <= 9007199254740992 { // Max safe integer in JSON (2^53)
-			return int(v), nil
-		}
-		return float64(v), nil
+		return util.NormalizeNumbers(v), nil
 	case map[string]any:
 		result := make(map[string]any, len(v))
 		for key, value := range v {
@@ -356,6 +369,14 @@ func marshalIndent(v any) ([]byte, error) {
 			return nil, err
 		}
 		v = node
+	} else {
+		var err error
+		v, err = util.ReplaceBigInts(v, func(n *big.Int) (any, error) {
+			return bigIntNode(n), nil
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -400,10 +421,18 @@ func orderedNode(v any) (*yaml.Node, error) {
 			node.Content = append(node.Content, itemNode)
 		}
 		return node, nil
+	case *big.Int:
+		return bigIntNode(val), nil
 	}
 	node := &yaml.Node{}
 	if err := node.Encode(v); err != nil {
 		return nil, err
 	}
 	return node, nil
+}
+
+// bigIntNode returns a plain scalar for n so values beyond uint64 encode
+// without quotes or !!int tags.
+func bigIntNode(n *big.Int) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: n.String()}
 }

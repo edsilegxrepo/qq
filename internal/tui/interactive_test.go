@@ -87,3 +87,14 @@ func TestTabWithNoSuggestions(t *testing.T) {
 		t.Errorf("expected no command, got %v", cmd)
 	}
 }
+
+func TestPreviewPreservesLargeIntegers(t *testing.T) {
+	big := strings.Repeat("9", 400)
+	m := newModel(`{"small": 9007199254740993, "huge": ` + big + `}`)
+	if !strings.Contains(m.jqOutput, "9007199254740993") {
+		t.Fatalf("preview lost int64 precision: %s", m.jqOutput)
+	}
+	if !strings.Contains(m.jqOutput, big) {
+		t.Fatalf("preview lost 400-digit integer: %s", m.jqOutput)
+	}
+}

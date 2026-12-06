@@ -1,10 +1,12 @@
 package toml
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 
 	"github.com/BurntSushi/toml"
+	"github.com/JFryy/qq/codec/util"
 )
 
 type Codec struct{}
@@ -58,6 +60,16 @@ func (c Codec) Marshal(v any) ([]byte, error) {
 	// TOML has no null; an empty document matches how null keys are dropped.
 	if v == nil {
 		return []byte{}, nil
+	}
+	// TOML integers are 64-bit signed, so larger ones cannot be written exactly.
+	v, err := util.ReplaceBigInts(v, func(n *big.Int) (any, error) {
+		if !n.IsInt64() {
+			return nil, fmt.Errorf("integer %s is out of range for TOML (int64)", n)
+		}
+		return n.Int64(), nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return toml.Marshal(normalizeIntegerFloats(v))
 }

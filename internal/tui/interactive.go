@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/goccy/go-json"
-
 	"github.com/JFryy/qq/codec"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -71,7 +69,7 @@ func newModel(data string) model {
 
 func generateJqOptions(jsonStr string) []string {
 	var jsonData any
-	err := json.Unmarshal([]byte(jsonStr), &jsonData)
+	err := codec.Unmarshal([]byte(jsonStr), codec.JSON, &jsonData)
 	if err != nil {
 		return []string{"."}
 	}
@@ -218,7 +216,7 @@ func (m model) isValidQuery() bool {
 
 func jsonStrToInterface(jsonStr string) (any, error) {
 	var jsonData any
-	err := json.Unmarshal([]byte(jsonStr), &jsonData)
+	err := codec.Unmarshal([]byte(jsonStr), codec.JSON, &jsonData)
 	if err != nil {
 		return nil, fmt.Errorf("invalid JSON input: %s", err)
 	}
@@ -234,7 +232,7 @@ func (m *model) runJqFilter() {
 	}
 
 	var jsonData any
-	err = json.Unmarshal([]byte(m.jsonInput), &jsonData)
+	err = codec.Unmarshal([]byte(m.jsonInput), codec.JSON, &jsonData)
 	if err != nil {
 		m.jqOutput = fmt.Sprintf("Invalid JSON input: %s\n\nLast valid output:\n%s", err, m.lastOutput)
 		m.updateViewportContent()
@@ -254,7 +252,7 @@ func (m *model) runJqFilter() {
 			m.updateViewportContent()
 			return
 		}
-		output, err := json.MarshalIndent(v, "", "  ")
+		output, err := codec.Marshal(v, codec.JSON)
 		if err != nil {
 			m.jqOutput = fmt.Sprintf("Error formatting output: %s\n\nLast valid output:\n%s", err, m.lastOutput)
 			m.updateViewportContent()

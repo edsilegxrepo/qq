@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 
 	"github.com/JFryy/qq/codec/keyorder"
+	"github.com/JFryy/qq/codec/util"
 	"github.com/goccy/go-json"
 )
 
@@ -18,11 +20,15 @@ func (c *Codec) Marshal(v any) ([]byte, error) {
 	if keyorder.Enabled() {
 		return marshalOrdered(v, "  ", false)
 	}
+	prepared, err := replaceBigIntsWithRaw(v)
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	err := encoder.Encode(v)
+	err = encoder.Encode(prepared)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +103,17 @@ func MarshalCompact(v any) ([]byte, error) {
 	if keyorder.Enabled() {
 		return marshalOrdered(v, "", true)
 	}
-	return json.Marshal(v)
+	prepared, err := replaceBigIntsWithRaw(v)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(prepared)
+}
+
+func replaceBigIntsWithRaw(v any) (any, error) {
+	return util.ReplaceBigInts(v, func(n *big.Int) (any, error) {
+		return json.RawMessage(n.String()), nil
+	})
 }
 
 // recordKeyOrder scans data, which has already been decoded into values, and
@@ -239,6 +255,10 @@ func writeNewline(buf *bytes.Buffer, indent, prefix string) {
 
 // writeValue encodes any value that is not an ordered container with go-json.
 func writeValue(buf *bytes.Buffer, v any, indent, prefix string, escapeHTML bool) error {
+	if n, ok := v.(*big.Int); ok {
+		buf.WriteString(n.String())
+		return nil
+	}
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(escapeHTML)
@@ -253,7 +273,8 @@ func writeValue(buf *bytes.Buffer, v any, indent, prefix string, escapeHTML bool
 }
 
 // NormalizeNumbers replaces json.Number values with int when they are whole
-// numbers within int range, and float64 otherwise.
+// numbers within int range, *big.Int for larger integer literals, and float64
+// otherwise.
 func NormalizeNumbers(value any) (any, error) {
 	switch v := value.(type) {
 	case json.Number:
@@ -281,6 +302,10 @@ func NormalizeNumbers(value any) (any, error) {
 func normalizeNumber(n json.Number) (any, error) {
 	if i, err := n.Int64(); err == nil && i >= math.MinInt && i <= math.MaxInt {
 		return int(i), nil
+	}
+	// gojq keeps integers of any size exact, as jq does.
+	if i, ok := util.ParseInteger(n.String()); ok {
+		return util.NormalizeBigInt(i), nil
 	}
 	// Values that are not valid integers keep the previous float64 behaviour.
 	return n.Float64()

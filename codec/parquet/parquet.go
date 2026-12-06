@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 
+	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/apache/arrow/go/v16/arrow"
 	"github.com/apache/arrow/go/v16/arrow/array"
 	"github.com/apache/arrow/go/v16/arrow/memory"
@@ -15,7 +16,6 @@ import (
 	"github.com/apache/arrow/go/v16/parquet/compress"
 	"github.com/apache/arrow/go/v16/parquet/file"
 	"github.com/apache/arrow/go/v16/parquet/pqarrow"
-	"github.com/goccy/go-json"
 )
 
 type Codec struct{}
@@ -155,12 +155,12 @@ func (c *Codec) Unmarshal(input []byte, v any) error {
 	}
 
 	// Always use JSON marshaling for consistent type handling
-	jsonData, err := json.Marshal(records)
+	jsonData, err := qqjson.MarshalCompact(records)
 	if err != nil {
 		return fmt.Errorf("error marshaling to JSON: %v", err)
 	}
 
-	if err := json.Unmarshal(jsonData, v); err != nil {
+	if err := qqjson.Unmarshal(jsonData, v); err != nil {
 		return fmt.Errorf("error unmarshaling JSON: %v", err)
 	}
 

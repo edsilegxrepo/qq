@@ -357,10 +357,10 @@ func TestEditInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// TOML cannot hold an integer above int64; the file must not be rewritten.
+	// TOML cannot hold an integer above int64; the marshal error leaves the file untouched.
 	tomlFile := filepath.Join(dir, "big.toml")
 	mustWriteFile(t, tomlFile, "x = 1\n", 0o644)
-	if err := edit(`.x = 9223372036854775808`, options{}, tomlFile); err == nil || !strings.Contains(err.Error(), "file left unchanged") {
+	if err := edit(`.x = 9223372036854775808`, options{}, tomlFile); err == nil || !strings.Contains(err.Error(), "out of range for TOML") {
 		t.Errorf("lossy toml: error = %v", err)
 	}
 	if got, _ := os.ReadFile(tomlFile); string(got) != "x = 1\n" {

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"strings"
 
+	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/util"
-	"github.com/goccy/go-json"
 )
 
 type Codec struct{}
@@ -21,7 +21,7 @@ func (c *Codec) Unmarshal(input []byte, v any) error {
 		parsedLines = append(parsedLines, parsedValue)
 	}
 
-	jsonData, err := json.Marshal(parsedLines)
+	jsonData, err := qqjson.MarshalCompact(parsedLines)
 	if err != nil {
 		return fmt.Errorf("error marshaling to JSON: %v", err)
 	}
@@ -31,7 +31,7 @@ func (c *Codec) Unmarshal(input []byte, v any) error {
 		return fmt.Errorf("provided value must be a non-nil pointer")
 	}
 
-	if err := json.Unmarshal(jsonData, rv.Interface()); err != nil {
+	if err := qqjson.Unmarshal(jsonData, rv.Interface()); err != nil {
 		return fmt.Errorf("error unmarshaling JSON: %v", err)
 	}
 

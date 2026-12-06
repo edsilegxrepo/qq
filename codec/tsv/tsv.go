@@ -9,9 +9,9 @@ import (
 	"reflect"
 	"strings"
 
+	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/keyorder"
 	"github.com/JFryy/qq/codec/util"
-	"github.com/goccy/go-json"
 )
 
 type Codec struct{}
@@ -78,7 +78,7 @@ func (c *Codec) Unmarshal(input []byte, v any) error {
 	}
 
 	// A header without rows decodes to an empty array rather than null.
-	records := make([]map[string]any, 0)
+	records := make([]any, 0)
 	for {
 		record, err := r.Read()
 		if err == io.EOF {
@@ -99,12 +99,12 @@ func (c *Codec) Unmarshal(input []byte, v any) error {
 		records = append(records, rowMap)
 	}
 
-	jsonData, err := json.Marshal(records)
+	jsonData, err := qqjson.MarshalCompact(records)
 	if err != nil {
 		return fmt.Errorf("error marshaling to JSON: %v", err)
 	}
 
-	if err := json.Unmarshal(jsonData, v); err != nil {
+	if err := qqjson.Unmarshal(jsonData, v); err != nil {
 		return fmt.Errorf("error unmarshaling JSON: %v", err)
 	}
 

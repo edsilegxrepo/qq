@@ -12,7 +12,6 @@ import (
 	"github.com/JFryy/qq/codec/keyorder"
 	qqyaml "github.com/JFryy/qq/codec/yaml"
 	"github.com/JFryy/qq/internal/tui"
-	"github.com/goccy/go-json"
 	"github.com/itchyny/gojq"
 	"github.com/spf13/cobra"
 )
@@ -540,7 +539,7 @@ func executeStreamingQuery(code *gojq.Code, values []any, reader io.Reader, inpu
 
 				// Stream elements are always emitted as compact JSON (one line
 				// per element), matching jq --stream behaviour regardless of -o.
-				b, err := json.Marshal(v)
+				b, err := qqjson.MarshalCompact(v)
 				if err != nil {
 					fmt.Printf("Error formatting result: %v\n", err)
 					os.Exit(1)

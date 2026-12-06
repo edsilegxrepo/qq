@@ -3,13 +3,14 @@ package gron
 import (
 	"bytes"
 	"fmt"
+	"math/big"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 
+	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/util"
-	"github.com/goccy/go-json"
 )
 
 type Codec struct{}
@@ -115,11 +116,19 @@ func formatJSONValue(v any) string {
 		return strconv.FormatBool(val)
 	case float64:
 		return strconv.FormatFloat(val, 'f', -1, 64)
+	case *big.Int:
+		if val == nil {
+			return "null"
+		}
+		return val.String()
 	default:
 		if v == nil {
 			return "null"
 		}
-		data, _ := json.Marshal(v)
+		data, err := qqjson.MarshalCompact(v)
+		if err != nil {
+			return ""
+		}
 		return string(data)
 	}
 }

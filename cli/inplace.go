@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 
 	"github.com/JFryy/qq/codec"
+	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/keyorder"
-	"github.com/goccy/go-json"
 	"github.com/itchyny/gojq"
 )
 
@@ -126,11 +126,11 @@ func checkRoundTrip(b []byte, format codec.EncodingType, v any) error {
 	if err := codec.Unmarshal(b, format, &back); err != nil {
 		return fmt.Errorf("the %s output would not read back: %v", format, err)
 	}
-	want, err := json.Marshal(v)
+	want, err := qqjson.MarshalCompact(v)
 	if err != nil {
 		return err
 	}
-	got, err := json.Marshal(back)
+	got, err := qqjson.MarshalCompact(back)
 	if err != nil {
 		return err
 	}

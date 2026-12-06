@@ -3,10 +3,12 @@ package avro
 import (
 	"bytes"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 
-	"github.com/goccy/go-json"
+	qqjson "github.com/JFryy/qq/codec/json"
+	"github.com/JFryy/qq/codec/util"
 	"github.com/hamba/avro/v2/ocf"
 )
 
@@ -31,28 +33,50 @@ func (c *Codec) Unmarshal(data []byte, v any) error {
 	}
 
 	// JSON roundtrip normalises numeric types (same approach as parquet codec)
-	jsonData, err := json.Marshal(records)
+	jsonData, err := qqjson.MarshalCompact(records)
 	if err != nil {
 		return fmt.Errorf("error marshaling to JSON: %v", err)
 	}
-	return json.Unmarshal(jsonData, v)
+	return qqjson.Unmarshal(jsonData, v)
 }
 
 func (c *Codec) Marshal(v any) ([]byte, error) {
-	// Normalise to []map[string]any via JSON roundtrip
-	jsonData, err := json.Marshal(v)
+	// Avro integer fields are at most 64-bit signed (long).
+	v, err := util.ReplaceBigInts(v, func(n *big.Int) (any, error) {
+		if !n.IsInt64() {
+			return nil, fmt.Errorf("integer %s is out of range for Avro (long)", n)
+		}
+		return n.Int64(), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// Normalize to []map[string]any while keeping integer types exact.
+	jsonData, err := qqjson.MarshalCompact(v)
 	if err != nil {
 		return nil, err
 	}
 
+	var normalized any
+	if err := qqjson.Unmarshal(jsonData, &normalized); err != nil {
+		return nil, err
+	}
+
 	var records []map[string]any
-	if err := json.Unmarshal(jsonData, &records); err != nil {
-		// Try single record
-		var record map[string]any
-		if err2 := json.Unmarshal(jsonData, &record); err2 != nil {
-			return nil, fmt.Errorf("avro output requires an array of objects or a single object")
+	switch data := normalized.(type) {
+	case map[string]any:
+		records = []map[string]any{data}
+	case []any:
+		records = make([]map[string]any, 0, len(data))
+		for _, item := range data {
+			rec, ok := item.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("avro output requires an array of objects or a single object")
+			}
+			records = append(records, rec)
 		}
-		records = []map[string]any{record}
+	default:
+		return nil, fmt.Errorf("avro output requires an array of objects or a single object")
 	}
 
 	if len(records) == 0 {
@@ -87,13 +111,15 @@ func (c *Codec) Marshal(v any) ([]byte, error) {
 func stringifyComplex(record map[string]any) map[string]any {
 	out := make(map[string]any, len(record))
 	for k, v := range record {
-		switch v.(type) {
+		switch val := v.(type) {
 		case nil, bool, float64, int64, string:
-			out[k] = v
+			out[k] = val
+		case int:
+			out[k] = int64(val)
 		default:
-			b, err := json.Marshal(v)
+			b, err := qqjson.MarshalCompact(val)
 			if err != nil {
-				out[k] = fmt.Sprintf("%v", v)
+				out[k] = fmt.Sprintf("%v", val)
 			} else {
 				out[k] = string(b)
 			}
@@ -110,7 +136,7 @@ func inferAvroFieldType(v any) string {
 		return `"boolean"`
 	case float64:
 		return `"double"`
-	case int64:
+	case int, int64:
 		return `"long"`
 	case string:
 		return `"string"`

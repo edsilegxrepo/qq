@@ -9,7 +9,6 @@ import (
 
 	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/keyorder"
-	"github.com/goccy/go-json"
 )
 
 // Codec handles JSON Lines (newline-delimited JSON) format
@@ -56,12 +55,12 @@ func (c *Codec) Unmarshal(data []byte, v any) error {
 	}
 
 	// Marshal and unmarshal through JSON to convert to target type
-	jsonData, err := json.Marshal(result)
+	jsonData, err := qqjson.MarshalCompact(result)
 	if err != nil {
 		return err
 	}
 
-	return json.Unmarshal(jsonData, v)
+	return qqjson.Unmarshal(jsonData, v)
 }
 
 // Marshal converts data to JSONL format (one JSON object per line)
@@ -102,7 +101,7 @@ func lineItems(v any) ([]any, error) {
 	}
 
 	// Convert to JSON first to normalize the data
-	data, err := json.Marshal(v)
+	data, err := qqjson.MarshalCompact(v)
 	if err != nil {
 		return nil, err
 	}

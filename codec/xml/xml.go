@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math/big"
 	"reflect"
 	"strings"
 
@@ -40,7 +41,17 @@ func (c *Codec) Marshal(v any) ([]byte, error) {
 	if keyorder.Enabled() {
 		return marshalOrdered(m)
 	}
-	return mxj.Map(m).XmlIndent("", indent)
+	safe, err := util.ReplaceBigInts(m, func(n *big.Int) (any, error) {
+		return n.String(), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	safeMap, ok := safe.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("xml: unexpected root type %T", safe)
+	}
+	return mxj.Map(safeMap).XmlIndent("", indent)
 }
 
 func validateValue(value any, location string) error {
@@ -325,7 +336,7 @@ func attrValue(key string, value any) (string, error) {
 		return v, nil
 	case []byte:
 		return string(v), nil
-	case float64, bool, int, int32, int64, float32, json.Number:
+	case float64, bool, int, int32, int64, float32, json.Number, *big.Int:
 		return fmt.Sprintf("%v", v), nil
 	default:
 		return "", fmt.Errorf("invalid attribute value for: %s:<%T>", key, value)

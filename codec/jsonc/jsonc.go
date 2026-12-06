@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	qqjson "github.com/JFryy/qq/codec/json"
-	"github.com/goccy/go-json"
 )
 
 // Codec handles JSON with Comments (JSONC) format
@@ -27,7 +26,7 @@ func (c *Codec) Unmarshal(data []byte, v interface{}) error {
 // Marshal converts data to JSON format (comments are not preserved in output)
 func (c *Codec) Marshal(v interface{}) ([]byte, error) {
 	// JSONC output is just pretty-printed JSON
-	return json.MarshalIndent(v, "", "  ")
+	return (&qqjson.Codec{}).Marshal(v)
 }
 
 // stripComments removes single-line (//) and multi-line (/* */) comments from JSONC
