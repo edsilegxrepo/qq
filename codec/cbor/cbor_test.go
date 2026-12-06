@@ -47,6 +47,7 @@ func TestCborCodec(t *testing.T) {
 		t.Errorf("expected alice, got %v", typed["name"])
 	}
 }
+
 func TestCodecUnmarshal(t *testing.T) {
 	codec := &Codec{}
 	tests := []struct {

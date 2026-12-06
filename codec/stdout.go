@@ -11,7 +11,7 @@ import (
 	"github.com/mattn/go-isatty"
 )
 
-func PrettyFormat(s string, fileType EncodingType, raw bool, monochrome bool) (string, error) {
+func PrettyFormat(s string, fileType EncodingType, raw, monochrome bool) (string, error) {
 	if raw {
 		var v any
 		err := Unmarshal([]byte(s), fileType, &v)

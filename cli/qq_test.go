@@ -1,9 +1,8 @@
 package cli
 
 import (
-	"bytes"
-	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -235,39 +234,21 @@ func TestOutputFlagDescribesFormat(t *testing.T) {
 }
 
 func TestVersionFlag(t *testing.T) {
-	cmd := CreateRootCmd()
-	cmd.SetArgs([]string{"--version"})
-
-	// Capture output
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	// Run command in goroutine and capture exit
-	done := make(chan bool)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				// Command might call os.Exit, which we can't easily test
-				done <- true
-			}
-		}()
+	if os.Getenv("GO_WANT_HELPER_PROCESS") == "1" {
+		cmd := CreateRootCmd()
+		cmd.SetArgs([]string{"--version"})
 		_ = cmd.Execute()
-		done <- true
-	}()
+		return
+	}
 
-	_ = w.Close()
-	os.Stdout = old
-
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
-	output := buf.String()
-
-	<-done
-
-	// Version output should contain "qq version"
-	if !strings.Contains(output, "qq version") && output != "" {
-		t.Logf("Version output: %q", output)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestVersionFlag$")
+	cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("TestVersionFlag subprocess failed: %v\noutput: %s", err, out)
+	}
+	if !strings.Contains(string(out), "qq version") {
+		t.Errorf("expected version output to contain %q, got: %q", "qq version", string(out))
 	}
 }
 

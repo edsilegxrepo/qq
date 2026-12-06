@@ -14,7 +14,7 @@ import (
 
 // runPipeline is an E2E helper that parses input, executes a JQ expression,
 // and captures the serialized output printed by runToStdout.
-func runPipeline(t *testing.T, input []byte, inputFormat codec.EncodingType, outputFormat codec.EncodingType, queryStr string, preserveKeyOrder bool, noAutoConvert bool, rawOut bool) (string, error) {
+func runPipeline(t *testing.T, input []byte, inputFormat, outputFormat codec.EncodingType, queryStr string, preserveKeyOrder, noAutoConvert, rawOut bool) (string, error) {
 	if preserveKeyOrder {
 		keyorder.Enable()
 	}

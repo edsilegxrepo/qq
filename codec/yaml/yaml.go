@@ -229,7 +229,7 @@ func nodeKey(node *yaml.Node) (string, error) {
 }
 
 // setInterface sets the value of v to val
-func setInterface(v any, val any) error {
+func setInterface(v, val any) error {
 	// Normalize types to be compatible with gojq/JSON
 	normalized, err := normalizeTypes(val)
 	if err != nil {
@@ -239,7 +239,7 @@ func setInterface(v any, val any) error {
 }
 
 // assign sets v, a pointer, to the normalized value.
-func assign(v any, normalized any) error {
+func assign(v, normalized any) error {
 	// v is a pointer to any, so we need to set it properly
 	switch ptr := v.(type) {
 	case *any:

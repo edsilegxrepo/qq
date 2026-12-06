@@ -313,7 +313,7 @@ func run(args []string, opts options) int {
 			}
 			env.filename = s.name()
 			executeStreamingQuery(code, env.values, reader, s.format, outputCodec, opts.rawOutput, opts.monochrome)
-			reader.Close()
+			_ = reader.Close()
 		}
 		return 0
 	}
@@ -505,7 +505,7 @@ func slurpInputs(input []byte, inputCodec codec.EncodingType) (any, error) {
 	return values, nil
 }
 
-func executeStreamingQuery(code *gojq.Code, values []any, reader io.Reader, inputType codec.EncodingType, outputType codec.EncodingType, rawOut bool, monochrome bool) {
+func executeStreamingQuery(code *gojq.Code, values []any, reader io.Reader, inputType, outputType codec.EncodingType, rawOut, monochrome bool) {
 	// Parse input in streaming mode (emits path-value pairs via channels)
 	dataChan, errChan := codec.StreamParser(reader, inputType)
 

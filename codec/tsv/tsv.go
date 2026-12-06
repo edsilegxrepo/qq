@@ -5,12 +5,13 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"github.com/JFryy/qq/codec/keyorder"
-	"github.com/JFryy/qq/codec/util"
-	"github.com/goccy/go-json"
 	"io"
 	"reflect"
 	"strings"
+
+	"github.com/JFryy/qq/codec/keyorder"
+	"github.com/JFryy/qq/codec/util"
+	"github.com/goccy/go-json"
 )
 
 type Codec struct{}
