@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JFryy/qq/codec/util"
+	"github.com/JFryy/qq/codec/keyorder"
 	"github.com/goccy/go-json"
 )
 
@@ -224,8 +224,8 @@ func TestJSONMarshalEmptyValues(t *testing.T) {
 }
 
 func TestJSONPreserveKeyOrder(t *testing.T) {
-	util.PreserveKeyOrder = true
-	defer func() { util.PreserveKeyOrder = false }()
+	keyorder.Enable()
+	defer keyorder.Disable()
 
 	c := &Codec{}
 	input := `{"z": 1, "a": 2, "m": {"nested": "val", "arr": [1, 2, 3]}}`
@@ -243,7 +243,7 @@ func TestJSONPreserveKeyOrder(t *testing.T) {
 		t.Errorf("expected output to contain z: 1, got %s", string(out))
 	}
 
-	compact, err := c.MarshalCompact(v)
+	compact, err := MarshalCompact(v)
 	if err != nil {
 		t.Fatalf("MarshalCompact failed: %v", err)
 	}

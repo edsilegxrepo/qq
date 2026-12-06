@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/JFryy/qq/codec/keyorder"
 	"github.com/JFryy/qq/codec/util"
 	// dedicated codec packages and wrappers where appropriate
 	"github.com/JFryy/qq/codec/avro"
@@ -183,9 +184,6 @@ func Unmarshal(input []byte, inputFileType EncodingType, data any) error {
 }
 
 func Marshal(v any, outputFileType EncodingType) ([]byte, error) {
-	if v == nil {
-		return nil, fmt.Errorf("input data cannot be nil")
-	}
 	codec, ok := Codecs[outputFileType]
 	if !ok {
 		return nil, fmt.Errorf("unsupported output file type: %v", outputFileType)
@@ -202,8 +200,11 @@ func IsBinaryFormat(fileType EncodingType) bool {
 }
 
 func SetPreserveKeyOrder(preserve bool) {
-	util.PreserveKeyOrder = preserve
-	util.ClearKeyOrder()
+	if preserve {
+		keyorder.Enable()
+	} else {
+		keyorder.Disable()
+	}
 }
 
 func SetDisableAutoConvert(disable bool) {

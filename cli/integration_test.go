@@ -9,16 +9,18 @@ import (
 	"testing"
 
 	"github.com/JFryy/qq/codec"
-	"github.com/itchyny/gojq"
+	"github.com/JFryy/qq/codec/keyorder"
 )
 
 // runPipeline is an E2E helper that parses input, executes a JQ expression,
-// and captures the serialized output printed by executeQuery.
+// and captures the serialized output printed by runToStdout.
 func runPipeline(t *testing.T, input []byte, inputFormat codec.EncodingType, outputFormat codec.EncodingType, queryStr string, preserveKeyOrder bool, noAutoConvert bool, rawOut bool) (string, error) {
-	codec.SetPreserveKeyOrder(preserveKeyOrder)
+	if preserveKeyOrder {
+		keyorder.Enable()
+	}
 	codec.SetDisableAutoConvert(noAutoConvert)
 	defer func() {
-		codec.SetPreserveKeyOrder(false)
+		keyorder.Disable()
 		codec.SetDisableAutoConvert(false)
 	}()
 
@@ -26,18 +28,14 @@ func runPipeline(t *testing.T, input []byte, inputFormat codec.EncodingType, out
 	if err := codec.Unmarshal(input, inputFormat, &data); err != nil {
 		return "", fmt.Errorf("unmarshal error: %w", err)
 	}
-
-	q, err := gojq.Parse(queryStr)
-	if err != nil {
-		return "", fmt.Errorf("query parse error: %w", err)
-	}
+	keyorder.StopRecording()
 
 	// Capture stdout
 	old := os.Stdout
 	r, w, _ := os.Pipe()
 	os.Stdout = w
 
-	exitCode := executeQuery(q, data, outputFormat, rawOut, true, false)
+	exitCode := runToStdout(t, queryStr, data, outputFormat, rawOut, false)
 
 	_ = w.Close()
 	os.Stdout = old
@@ -181,19 +179,21 @@ func TestE2E_KeyPreservation_Formats(t *testing.T) {
 		{
 			name:         "YAML output",
 			outputFormat: codec.YAML,
-			expected: `zebra: 1
-apple: 2
-mango: 3
+			expected: `- zebra: 1
+  apple: 2
+  mango: 3
 `,
 		},
 		{
 			name:         "XML output",
 			outputFormat: codec.XML,
-			expected: `<root>
-  <zebra>1</zebra>
-  <apple>2</apple>
-  <mango>3</mango>
-</root>`,
+			expected: `<doc>
+  <root>
+    <zebra>1</zebra>
+    <apple>2</apple>
+    <mango>3</mango>
+  </root>
+</doc>`,
 		},
 	}
 

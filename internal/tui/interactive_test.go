@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestGenerateJqOptions(t *testing.T) {
@@ -75,5 +77,13 @@ func TestModelQueryLogic(t *testing.T) {
 	m.runJqFilter()
 	if !strings.Contains(m.jqOutput, "Invalid jq query") {
 		t.Errorf("expected Invalid jq query in output, got: %s", m.jqOutput)
+	}
+}
+
+func TestTabWithNoSuggestions(t *testing.T) {
+	m := newModel("null")
+	m.jqOptions = nil
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab}); cmd != nil {
+		t.Errorf("expected no command, got %v", cmd)
 	}
 }

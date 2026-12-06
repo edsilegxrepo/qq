@@ -9,13 +9,17 @@
 
 `qq` is a multi-format transcoder and query tool powered by `jq` syntax. It lets you query and convert between configuration and data formats without needing separate tools for each one.
 
-Supported formats (read/write): `.json`, `.yaml`/`.yml`, `.toml`, `.xml`, `.hcl`/`.tf`, `.csv`, `.tsv`, `.ini`, `.properties`, `.gron`, `.html`, `.jsonl`/`.ndjson`/`.jsonlines`, `.jsonc`, `.parquet`, `.msgpack`/`.mpk`, `.cbor`, `.avro`, `.base64`/`.b64`, `.txt`/`.text`, `.env` (flat structure on output),
+![Demo GIF](docs/demo.gif)
 
-Read-only: `.proto`
+Supported formats (read/write): `.json`, `.yaml`/`.yml`, `.toml`, `.xml`, `.hcl`/`.tf`, `.csv`, `.tsv`, `.ini`, `.properties`, `.gron`, `.jsonl`/`.ndjson`/`.jsonlines`, `.jsonc`, `.parquet`, `.msgpack`/`.mpk`, `.cbor`, `.avro`, `.base64`/`.b64`, `.env`
+
+Read-only (output falls back to another encoder): `.html` (written as XML), `.txt`/`.text`/line and `.proto` (written as JSON)
 
 ## Transcoding Between Formats
 
-Any input format can be transcoded to any output format in a single command. Use `-i`/`--input` and `-o`/`--output` to specify formats explicitly, or let `qq` detect them from the file extension.
+Any input format can be transcoded to any output format in a single command. The input format is detected from the file extension, or set with `-i`/`--input` (required for stdin unless it is JSON). The output format is set with `-o`/`--output` and defaults to JSON; results are always written to stdout.
+
+Queries that return `null` print it in the output format. Formats with no null (TOML, env, properties) print an empty document, and formats that only hold tables or records (CSV, TSV, INI, Parquet, Avro) report an error, as they do for any scalar result.
 
 ```sh
 # YAML → JSON
@@ -45,8 +49,7 @@ cat file.msgpack | qq -i msgpack -o yaml
 
 ## Usage
 
-Here's some example usage, this emphasises the interactive mode for demonstration, but `qq` is designed for usage in shell scripts.
-![Demo GIF](docs/demo.gif)
+Here's some example usage. `qq` is designed for usage in shell scripts.
 
 ```sh
 # JSON is default in and output.
@@ -64,14 +67,48 @@ curl motherfuckingwebsite.com | bin/qq -i html '.html.body.ul.li[0]'
 # interactive query builder mode on target file
 qq . file.json --interactive
 
-# streaming mode - works with JSON, YAML, CSV and more
+# streaming mode - parses JSON, JSONL, YAML, line/txt, CSV and TSV incrementally;
+# other formats are read fully, then emitted as path/value pairs
 qq --stream 'select(length == 2)' large.json
 
 # slurp mode - read multiple inputs into an array
 echo -e '{"id":1}\n{"id":2}' | qq -s 'map(.id)'
 
+# preserve input key order (objects the query creates or modifies have sorted keys)
+qq -k '.spec' deployment.yaml -o json
+
 # exit-status - use in conditionals
 echo '{"active":true}' | qq -e '.active' && echo "is active"
+
+# several files run one after another, each in its own format;
+# with -s they are combined into one array, e.g. to merge configs
+qq -s '.[0] * .[1]' base.yaml prod.toml -o yaml
+qq '{file: input_filename, name}' a.json b.yaml
+
+# edit files in place, each written back in its own format (json, jsonl, yaml,
+# toml, env, properties, gron). The query must produce one result per file, and
+# files are left unchanged if the result would not read back the same. Comments
+# and formatting are not preserved; add -k to keep key order in json and yaml.
+qq -w '.spec.replicas = 3' deploy.yaml
+qq --in-place '.version = "1.2.0"' package.json config.toml
+
+# variables, environment and null input (no stdin or file is read)
+qq --arg env prod --argjson replicas 3 '.deploy[$env].replicas = $replicas' config.yaml
+qq -n -o yaml '{user: env.USER, home: $ENV.HOME}'
+
+# read the expression from a file; all positional arguments are then input files
+qq -f transform.jq input.yaml
+
+# indentation (JSON and YAML; 0 gives compact JSON) and single-line JSON
+qq --indent 4 . file.json
+qq -c '.items[]' file.json
+
+# several YAML results are written as separate documents
+qq '.[]' list.yaml -o yaml
+
+# shell completion (bash, zsh, fish, powershell)
+source <(qq --completion bash)
+qq --completion zsh > "${fpath[1]}/_qq"
 ```
 
 > [!NOTE]
@@ -163,12 +200,12 @@ echo '{"foo":"bar"}' | docker run -i jfryy/qq '.foo = "bazz"' -o tf
 * Support a wide range of configuration formats and transform them interchangeably between each other.
 * Quick and comprehensive querying of configuration formats without needing a pipeline of dedicated tools.
 * Provide an interactive mode for building queries with autocomplete and realtime rendering preview.
-* Streaming mode (`--stream`) (identical to jq's `--stream`), plus extended support for JSONL, YAML, CSV, TSV, and line-delimited formats - all emit path-value pairs for memory-efficient processing of large files.
+* Streaming mode (`--stream`) (identical to jq's `--stream`) emits path-value pairs. JSON, JSONL, YAML, line/txt, CSV and TSV are parsed incrementally for memory-efficient processing of large files; other formats are read fully and then converted to path-value pairs.
 * `qq` is broad, but performant encodings are still a priority, execution is quite fast despite covering a broad range of codecs. `qq` performs comparitively with dedicated tools for a given format.
 
 ## Contributions
 
-All contributions are welcome to `qq`, especially for upkeep/optimization/addition of new encodings.
+All contributions are welcome to `qq`, especially for upkeep/optimization/addition of new encodings. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and how to add a codec.
 
 ## Thanks and Acknowledgements / Related Projects
 
