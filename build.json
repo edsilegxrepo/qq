@@ -1,0 +1,23 @@
+{
+  "name": "qq",
+  "version": "0.5.0",
+  "release": "1",
+  "channel": "xg",
+  "entrypoint": ".",
+  "version_pkg": "github.com/JFryy/qq/cli.Version",
+  "build_pkg": "",
+  "summary": "Multi-format configuration transcoder and jq-based query processor",
+  "description": "Multi-format data transcoder and query tool powered by jq syntax. Query, transcode, and transform between JSON, YAML, TOML, XML, CSV, TSV, Parquet, Avro, CBOR, MessagePack, HCL, INI, and Gron.",
+  "maintainer": "Mis Center <support@criticalsys.net>",
+  "license": "MIT",
+  "url": "https://criticalsys.net",
+  "group": "Applications/Text",
+  "section": "text",
+  "priority": "optional",
+  "install_path": "/usr/bin",
+  "cgo": false,
+  "history": [
+    "* Sat Dec 05 2026 Mis Center <support@criticalsys.net> - <version>-<release>",
+    "- Packaged to new code release"
+  ]
+}

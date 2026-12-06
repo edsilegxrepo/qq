@@ -2,6 +2,12 @@
 
 set -eo pipefail
 
+# Select platform binary (avoids picking an ELF bin/qq on Windows when both exist)
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) QQ_BIN="bin/qq.exe" ;;
+  *) QQ_BIN="bin/qq" ;;
+esac
+
 # Global counters
 total_tests=0
 passed_tests=0
@@ -12,13 +18,13 @@ failed_tests=0
 cli_tmp_dir=""
 
 cleanup() {
-    if [[ -n "$cli_tmp_dir" ]]; then
-        rm -rf "$cli_tmp_dir"
-    fi
-    if [[ $failed_tests -gt 0 ]]; then
-        print "red" "Tests failed! $failed_tests failures out of $total_tests tests"
-        exit 1
-    fi
+  if [[ -n "$cli_tmp_dir" ]]; then
+    rm -rf "$cli_tmp_dir"
+  fi
+  if [[ $failed_tests -gt 0 ]]; then
+    print "red" "Tests failed! $failed_tests failures out of $total_tests tests"
+    exit 1
+  fi
 }
 trap cleanup EXIT
 
@@ -30,8 +36,8 @@ validate_prerequisites() {
     missing_deps+=("jq")
   fi
 
-  if [[ ! -f "bin/qq" ]]; then
-    print "red" "Error: bin/qq not found. Run 'make build' first."
+  if [[ ! -f "$QQ_BIN" ]]; then
+    print "red" "Error: $QQ_BIN not found. Run 'make build' first."
     exit 1
   fi
 
@@ -140,111 +146,111 @@ test_gojq_functionality() {
 
   # Basic queries
   run_test "identity query" \
-    "echo '{\"a\":1}' | bin/qq '.'"
+    "echo '{\"a\":1}' | $QQ_BIN '.'"
 
   run_test "key access" \
-    "echo '{\"name\":\"test\"}' | bin/qq '.name' | grep -q 'test'"
+    "echo '{\"name\":\"test\"}' | $QQ_BIN '.name' | grep -q 'test'"
 
   run_test "nested key access" \
-    "echo '{\"a\":{\"b\":\"value\"}}' | bin/qq '.a.b' | grep -q 'value'"
+    "echo '{\"a\":{\"b\":\"value\"}}' | $QQ_BIN '.a.b' | grep -q 'value'"
 
   run_test "array index" \
-    "echo '[1,2,3]' | bin/qq '.[1]' | grep -q '^2$'"
+    "echo '[1,2,3]' | $QQ_BIN '.[1]' | grep -q '^2$'"
 
   run_test "array slice" \
-    "echo '[1,2,3,4,5]' | bin/qq '.[1:3]' | jq -e '. == [2,3]'"
+    "echo '[1,2,3,4,5]' | $QQ_BIN '.[1:3]' | jq -e '. == [2,3]'"
 
   # Array operations
   run_test "array length" \
-    "echo '[1,2,3]' | bin/qq 'length' | grep -q '^3$'"
+    "echo '[1,2,3]' | $QQ_BIN 'length' | grep -q '^3$'"
 
   run_test "map operation" \
-    "echo '[1,2,3]' | bin/qq 'map(. * 2)' | jq -e '. == [2,4,6]'"
+    "echo '[1,2,3]' | $QQ_BIN 'map(. * 2)' | jq -e '. == [2,4,6]'"
 
   run_test "select filter" \
-    "echo '[{\"a\":1},{\"a\":2},{\"a\":3}]' | bin/qq '[.[] | select(.a > 1)]' | jq -e 'length == 2'"
+    "echo '[{\"a\":1},{\"a\":2},{\"a\":3}]' | $QQ_BIN '[.[] | select(.a > 1)]' | jq -e 'length == 2'"
 
   run_test "array iteration" \
-    "echo '[1,2,3]' | bin/qq '.[]' | wc -l | grep -q '3'"
+    "echo '[1,2,3]' | $QQ_BIN '.[]' | wc -l | grep -q '3'"
 
   # Object operations
   run_test "keys function" \
-    "echo '{\"b\":2,\"a\":1}' | bin/qq 'keys' | jq -e '. == [\"a\",\"b\"]'"
+    "echo '{\"b\":2,\"a\":1}' | $QQ_BIN 'keys' | jq -e '. == [\"a\",\"b\"]'"
 
   run_test "values function" \
-    "echo '{\"a\":1,\"b\":2}' | bin/qq '[.[] ]' | jq -e 'length == 2'"
+    "echo '{\"a\":1,\"b\":2}' | $QQ_BIN '[.[] ]' | jq -e 'length == 2'"
 
   run_test "has function" \
-    "echo '{\"a\":1}' | bin/qq 'has(\"a\")' | grep -q 'true'"
+    "echo '{\"a\":1}' | $QQ_BIN 'has(\"a\")' | grep -q 'true'"
 
   # Pipes and composition
   run_test "pipe operations" \
-    "echo '[1,2,3,4,5]' | bin/qq 'map(. * 2) | map(. + 1)' | jq -e '.[0] == 3'"
+    "echo '[1,2,3,4,5]' | $QQ_BIN 'map(. * 2) | map(. + 1)' | jq -e '.[0] == 3'"
 
   run_test "multiple filters" \
-    "echo '[{\"a\":1},{\"a\":2},{\"a\":3}]' | bin/qq '[.[] | select(.a > 1) | .a]' | jq -e '. == [2,3]'"
+    "echo '[{\"a\":1},{\"a\":2},{\"a\":3}]' | $QQ_BIN '[.[] | select(.a > 1) | .a]' | jq -e '. == [2,3]'"
 
   # String operations
   run_test "string concatenation" \
-    "echo '{\"a\":\"hello\",\"b\":\"world\"}' | bin/qq '.a + \" \" + .b' | grep -q 'hello world'"
+    "echo '{\"a\":\"hello\",\"b\":\"world\"}' | $QQ_BIN '.a + \" \" + .b' | grep -q 'hello world'"
 
   run_test "string split" \
-    "echo '\"a,b,c\"' | bin/qq 'split(\",\")' | jq -e 'length == 3'"
+    "echo '\"a,b,c\"' | $QQ_BIN 'split(\",\")' | jq -e 'length == 3'"
 
   # Math operations
   run_test "addition" \
-    "echo '{\"a\":5,\"b\":3}' | bin/qq '.a + .b' | grep -q '^8$'"
+    "echo '{\"a\":5,\"b\":3}' | $QQ_BIN '.a + .b' | grep -q '^8$'"
 
   run_test "arithmetic expression" \
-    "echo '[1,2,3,4,5]' | bin/qq 'map(. * 2) | add' | grep -q '^30$'"
+    "echo '[1,2,3,4,5]' | $QQ_BIN 'map(. * 2) | add' | grep -q '^30$'"
 
   # Type operations
   run_test "type function" \
-    "echo '42' | bin/qq 'type' | grep -q 'number'"
+    "echo '42' | $QQ_BIN 'type' | grep -q 'number'"
 
   run_test "type check string" \
-    "echo '\"test\"' | bin/qq 'type' | grep -q 'string'"
+    "echo '\"test\"' | $QQ_BIN 'type' | grep -q 'string'"
 
   # Conditionals
   run_test "if-then-else" \
-    "echo '5' | bin/qq 'if . > 3 then \"big\" else \"small\" end' | grep -q 'big'"
+    "echo '5' | $QQ_BIN 'if . > 3 then \"big\" else \"small\" end' | grep -q 'big'"
 
   # Null handling
   run_test "null coalescing" \
-    "echo '{\"a\":null}' | bin/qq '.a // \"default\"' | grep -q 'default'"
+    "echo '{\"a\":null}' | $QQ_BIN '.a // \"default\"' | grep -q 'default'"
 
-    run_test "missing key prints null" \
-        "echo '{}' | bin/qq '.missing' | grep -qx 'null'"
+  run_test "missing key prints null" \
+    "echo '{}' | $QQ_BIN '.missing' | grep -qx 'null'"
 
-    run_test "null literal prints null" \
-        "echo '{}' | bin/qq 'null' | grep -qx 'null'"
+  run_test "null literal prints null" \
+    "echo '{}' | $QQ_BIN 'null' | grep -qx 'null'"
 
-    run_test "null in yaml output" \
-        "echo '{}' | bin/qq '.missing' -o yaml | grep -qx 'null'"
+  run_test "null in yaml output" \
+    "echo '{}' | $QQ_BIN '.missing' -o yaml | grep -qx 'null'"
 
-    run_test "raw null prints null" \
-        "echo '{}' | bin/qq -r '.missing' | grep -qx 'null'"
+  run_test "raw null prints null" \
+    "echo '{}' | $QQ_BIN -r '.missing' | grep -qx 'null'"
 
-    run_test "exit status on null prints null and exits 1" \
-        "out=\$(echo '{}' | bin/qq -e '.missing'); [[ \$? -eq 1 && \"\$out\" == 'null' ]]"
+  run_test "exit status on null prints null and exits 1" \
+    "out=\$(echo '{}' | $QQ_BIN -e '.missing'); [[ \$? -eq 1 && \"\$out\" == 'null' ]]"
 
-    # Sorting
-    run_test "sort array" \
-        "echo '[3,1,2]' | bin/qq 'sort' | jq -e '. == [1,2,3]'"
+  # Sorting
+  run_test "sort array" \
+    "echo '[3,1,2]' | $QQ_BIN 'sort' | jq -e '. == [1,2,3]'"
 
   run_test "sort reverse" \
-    "echo '[1,2,3]' | bin/qq 'sort | reverse' | jq -e '. == [3,2,1]'"
+    "echo '[1,2,3]' | $QQ_BIN 'sort | reverse' | jq -e '. == [3,2,1]'"
 
   # Group by
   run_test "group_by operation" \
-    "echo '[{\"k\":\"a\",\"v\":1},{\"k\":\"b\",\"v\":2},{\"k\":\"a\",\"v\":3}]' | bin/qq 'group_by(.k) | length' | grep -q '^2$'"
+    "echo '[{\"k\":\"a\",\"v\":1},{\"k\":\"b\",\"v\":2},{\"k\":\"a\",\"v\":3}]' | $QQ_BIN 'group_by(.k) | length' | grep -q '^2$'"
 
   # Min/Max
   run_test "max function" \
-    "echo '[1,5,3,2,4]' | bin/qq 'max' | grep -q '^5$'"
+    "echo '[1,5,3,2,4]' | $QQ_BIN 'max' | grep -q '^5$'"
 
   run_test "min function" \
-    "echo '[1,5,3,2,4]' | bin/qq 'min' | grep -q '^1$'"
+    "echo '[1,5,3,2,4]' | $QQ_BIN 'min' | grep -q '^1$'"
 }
 
 # Test streaming functionality (jq-compatible streaming)
@@ -253,29 +259,29 @@ test_streaming_functionality() {
 
   # Basic streaming with simple object
   run_test "streaming simple object" \
-    "echo '{\"name\":\"test\",\"id\":1}' | bin/qq --stream | grep -q 'name'"
+    "echo '{\"name\":\"test\",\"id\":1}' | $QQ_BIN --stream | grep -q 'name'"
 
   # Streaming with array
   run_test "streaming array" \
-    "echo '[1,2,3]' | bin/qq --stream | grep -q '0'"
+    "echo '[1,2,3]' | $QQ_BIN --stream | grep -q '0'"
 
   # Streaming with filter - select only path-value pairs (length == 2)
   run_test "streaming with filter" \
-    "echo '{\"a\":1,\"b\":2}' | bin/qq --stream 'select(length == 2)' | grep -q '\"a\"'"
+    "echo '{\"a\":1,\"b\":2}' | $QQ_BIN --stream 'select(length == 2)' | grep -q '\"a\"'"
 
   # Streaming with nested structure
   run_test "streaming nested structure" \
-    "echo '{\"user\":{\"name\":\"Bob\"}}' | bin/qq --stream | grep -q 'user'"
+    "echo '{\"user\":{\"name\":\"Bob\"}}' | $QQ_BIN --stream | grep -q 'user'"
 
   # Streaming from file
   local test_file="/tmp/qq_stream_test.json"
   echo '{"test":123}' > "$test_file"
   run_test "streaming from file" \
-    "bin/qq --stream '.' $test_file | grep -q 'test'"
+    "$QQ_BIN --stream '.' $test_file | grep -q 'test'"
 
   # Streaming + interactive validation (should fail)
   local exit_code=0
-  echo '{}' | bin/qq --stream --interactive &> /dev/null || exit_code=$?
+  echo '{}' | $QQ_BIN --stream --interactive &> /dev/null || exit_code=$?
   if [[ $exit_code -ne 0 ]]; then
     passed_tests=$((passed_tests + 1))
     total_tests=$((total_tests + 1))
@@ -296,21 +302,21 @@ test_slurp_functionality() {
 
   # Slurp multiple JSON values
   run_test "slurp multiple JSON values" \
-    "echo -e '{\"id\":1}\n{\"id\":2}\n{\"id\":3}' | bin/qq -s 'length' | grep -q '3'"
+    "echo -e '{\"id\":1}\n{\"id\":2}\n{\"id\":3}' | $QQ_BIN -s 'length' | grep -q '3'"
 
   # Slurp with transformation
   run_test "slurp with map" \
-    "echo -e '{\"id\":1}\n{\"id\":2}' | bin/qq -s 'map(.id) | add' | grep -q '3'"
+    "echo -e '{\"id\":1}\n{\"id\":2}' | $QQ_BIN -s 'map(.id) | add' | grep -q '3'"
 
   # Slurp JSONL file
   local test_file="/tmp/qq_slurp_test.jsonl"
   echo -e '{"name":"Alice"}\n{"name":"Bob"}' > "$test_file"
   run_test "slurp JSONL file" \
-    "bin/qq -s -i jsonl 'map(.name) | join(\", \")' $test_file | grep -q 'Alice, Bob'"
+    "$QQ_BIN -s -i jsonl 'map(.name) | join(\", \")' $test_file | grep -q 'Alice, Bob'"
 
   # Slurp + stream validation (should fail)
   local exit_code=0
-  echo '{}' | bin/qq -s --stream &> /dev/null || exit_code=$?
+  echo '{}' | $QQ_BIN -s --stream &> /dev/null || exit_code=$?
   if [[ $exit_code -ne 0 ]]; then
     passed_tests=$((passed_tests + 1))
     total_tests=$((total_tests + 1))
@@ -331,7 +337,7 @@ test_exit_status_functionality() {
 
   # Exit status with true value (should succeed)
   local exit_code=0
-  echo '{"active":true}' | bin/qq -e '.active' > /dev/null 2>&1 || exit_code=$?
+  echo '{"active":true}' | $QQ_BIN -e '.active' > /dev/null 2>&1 || exit_code=$?
   if [[ $exit_code -eq 0 ]]; then
     passed_tests=$((passed_tests + 1))
     total_tests=$((total_tests + 1))
@@ -344,7 +350,7 @@ test_exit_status_functionality() {
 
   # Exit status with false value (should fail with 1)
   exit_code=0
-  echo '{"active":false}' | bin/qq -e '.active' > /dev/null 2>&1 || exit_code=$?
+  echo '{"active":false}' | $QQ_BIN -e '.active' > /dev/null 2>&1 || exit_code=$?
   if [[ $exit_code -eq 1 ]]; then
     passed_tests=$((passed_tests + 1))
     total_tests=$((total_tests + 1))
@@ -357,7 +363,7 @@ test_exit_status_functionality() {
 
   # Exit status with no output (should fail with 4)
   exit_code=0
-  echo '5' | bin/qq -e 'select(. > 10)' > /dev/null 2>&1 || exit_code=$?
+  echo '5' | $QQ_BIN -e 'select(. > 10)' > /dev/null 2>&1 || exit_code=$?
   if [[ $exit_code -eq 4 ]]; then
     passed_tests=$((passed_tests + 1))
     total_tests=$((total_tests + 1))
@@ -370,48 +376,48 @@ test_exit_status_functionality() {
 
   # Exit status in conditional
   run_test "exit-status in conditional" \
-    "echo '{\"ready\":true}' | bin/qq -e '.ready' && echo 'success' | grep -q 'success'"
+    "echo '{\"ready\":true}' | $QQ_BIN -e '.ready' && echo 'success' | grep -q 'success'"
 }
 
 # Test CLI options: variables, null input, files, output and in-place editing
 test_cli_options() {
-    print "yellow" "Testing CLI options..."
+  print "yellow" "Testing CLI options..."
 
-    cli_tmp_dir=$(mktemp -d)
-    local dir="$cli_tmp_dir"
-    printf 'a: 1\nb: 1\n' > "$dir/base.yaml"
-    printf 'b = 2\n' > "$dir/prod.toml"
-    printf '.b + 1\n' > "$dir/prog.jq"
+  cli_tmp_dir=$(mktemp -d .cli_test.XXXXXX)
+  local dir="$cli_tmp_dir"
+  printf 'a: 1\nb: 1\n' > "$dir/base.yaml"
+  printf 'b = 2\n' > "$dir/prod.toml"
+  printf '.b + 1\n' > "$dir/prog.jq"
 
-    run_test "null input with env" \
-        "HOME=/h bin/qq -n -r 'env.HOME' | grep -qx '/h'"
-    run_test "\$ENV" \
-        "HOME=/h bin/qq -n -r '\$ENV.HOME' | grep -qx '/h'"
-    run_test "--arg and --argjson" \
-        "bin/qq -n -c --arg env prod --argjson n 3 '[\$env, \$n, \$ARGS.named.env]' | grep -qx '\[\"prod\",3,\"prod\"\]'"
-    run_test "--argjson rejects invalid JSON" \
-        "out=\$(bin/qq -n --argjson n '{' .); rc=\$?; [[ \$rc -eq 1 && \$out == *'invalid JSON value'* ]]"
-    run_test "--from-file" \
-        "bin/qq -f '$dir/prog.jq' '$dir/prod.toml' | grep -qx '3'"
-    run_test "multiple files with input_filename" \
-        "[[ \"\$(bin/qq -r 'input_filename' '$dir/base.yaml' '$dir/prod.toml')\" == \"\$(printf '%s\n%s' '$dir/base.yaml' '$dir/prod.toml')\" ]]"
-    run_test "slurp merges files" \
-        "bin/qq -s -c '.[0] * .[1]' '$dir/base.yaml' '$dir/prod.toml' | grep -qx '{\"a\":1,\"b\":2}'"
-    run_test "--indent and --compact-output" \
-        "bin/qq --indent 4 . '$dir/prod.toml' | grep -qx '    \"b\": 2' && bin/qq -c '{x:[1]}' -n | grep -qx '{\"x\":\[1\]}'"
-    run_test "yaml results are separate documents" \
-        "[[ \"\$(echo '[{\"a\":1},{\"b\":2}]' | bin/qq '.[]' -o yaml)\" == \"\$(printf 'a: 1\n---\nb: 2')\" ]]"
-    run_test "one-item yaml list round-trips" \
-        "echo '[{\"a\":1}]' | bin/qq -o yaml . | bin/qq -i yaml -c . | grep -qx '\[{\"a\":1}\]'"
-    run_test "--completion bash" \
-        "bin/qq --completion bash | grep -q 'complete -o default -F __start_qq qq'"
-    run_test "in-place edit" \
-        "bin/qq -w '.b = 5' '$dir/prod.toml' && bin/qq -c . '$dir/prod.toml' | grep -qx '{\"b\":5}'"
-    run_test "in-place rejects several results" \
-        "out=\$(bin/qq -w '., .' '$dir/prod.toml'); rc=\$?; [[ \$rc -eq 1 && \$out == *'exactly one result per file'* ]] && bin/qq -c . '$dir/prod.toml' | grep -qx '{\"b\":5}'"
+  run_test "null input with env" \
+    "QQ_TEST_ENV=hello $QQ_BIN -n -r 'env.QQ_TEST_ENV' | grep -qx 'hello'"
+  run_test "\$ENV" \
+    "QQ_TEST_ENV=hello $QQ_BIN -n -r '\$ENV.QQ_TEST_ENV' | grep -qx 'hello'"
+  run_test "--arg and --argjson" \
+    "$QQ_BIN -n -c --arg env prod --argjson n 3 '[\$env, \$n, \$ARGS.named.env]' | grep -qx '\[\"prod\",3,\"prod\"\]'"
+  run_test "--argjson rejects invalid JSON" \
+    "out=\$($QQ_BIN -n --argjson n '{' .); rc=\$?; [[ \$rc -eq 1 && \$out == *'invalid JSON value'* ]]"
+  run_test "--from-file" \
+    "$QQ_BIN -f '$dir/prog.jq' '$dir/prod.toml' | grep -qx '3'"
+  run_test "multiple files with input_filename" \
+    "[[ \"\$($QQ_BIN -r 'input_filename' '$dir/base.yaml' '$dir/prod.toml')\" == \"\$(printf '%s\n%s' '$dir/base.yaml' '$dir/prod.toml')\" ]]"
+  run_test "slurp merges files" \
+    "$QQ_BIN -s -c '.[0] * .[1]' '$dir/base.yaml' '$dir/prod.toml' | grep -qx '{\"a\":1,\"b\":2}'"
+  run_test "--indent and --compact-output" \
+    "$QQ_BIN --indent 4 . '$dir/prod.toml' | grep -qx '    \"b\": 2' && $QQ_BIN -c '{x:[1]}' -n | grep -qx '{\"x\":\[1\]}'"
+  run_test "yaml results are separate documents" \
+    "[[ \"\$(echo '[{\"a\":1},{\"b\":2}]' | $QQ_BIN '.[]' -o yaml)\" == \"\$(printf 'a: 1\n---\nb: 2')\" ]]"
+  run_test "one-item yaml list round-trips" \
+    "echo '[{\"a\":1}]' | $QQ_BIN -o yaml . | $QQ_BIN -i yaml -c . | grep -qx '\[{\"a\":1}\]'"
+  run_test "--completion bash" \
+    "$QQ_BIN --completion bash | grep -q 'complete -o default -F __start_qq qq'"
+  run_test "in-place edit" \
+    "$QQ_BIN -w '.b = 5' '$dir/prod.toml' && $QQ_BIN -c . '$dir/prod.toml' | grep -qx '{\"b\":5}'"
+  run_test "in-place rejects several results" \
+    "out=\$($QQ_BIN -w '., .' '$dir/prod.toml'); rc=\$?; [[ \$rc -eq 1 && \$out == *'exactly one result per file'* ]] && $QQ_BIN -c . '$dir/prod.toml' | grep -qx '{\"b\":5}'"
 
-    rm -rf "$cli_tmp_dir"
-    cli_tmp_dir=""
+  rm -rf "$cli_tmp_dir"
+  cli_tmp_dir=""
 }
 
 # Progress summary
@@ -497,9 +503,9 @@ main() {
       local command
       if [[ "$input_ext" == "parquet" || "$input_ext" == "msgpack" || "$input_ext" == "cbor" || "$input_ext" == "avro" ]]; then
         # Binary formats: pass file directly to qq
-        command="bin/qq '.' '$input_file' -o '$output_ext'"
+        command="$QQ_BIN '.' '$input_file' -o '$output_ext'"
       else
-        command="cat '$input_file' | grep -v '#' | bin/qq -i '$input_ext' -o '$output_ext'"
+        command="cat '$input_file' | grep -v '#' | $QQ_BIN -i '$input_ext' -o '$output_ext'"
       fi
       run_test "$test_name" "$command"
     done
@@ -514,7 +520,7 @@ main() {
           case=$(echo "$case" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
           if [[ -n "$case" ]]; then
             local test_name="$input_ext embedded case: $case"
-            local command="cat '$input_file' | grep -v '^#' | bin/qq -i '$input_ext' | jq $case"
+            local command="cat '$input_file' | grep -v '^#' | $QQ_BIN -i '$input_ext' | jq $case"
             run_test "$test_name" "$command"
           fi
         fi
@@ -541,7 +547,7 @@ main() {
     fi
 
     local test_name="jq pipeline: $current_ext -> $previous_ext"
-    local command="cat '$file' | grep -v '^#' | bin/qq -i '$current_ext' | jq . | bin/qq -o '$previous_ext'"
+    local command="cat '$file' | grep -v '^#' | $QQ_BIN -i '$current_ext' | jq . | $QQ_BIN -o '$previous_ext'"
     run_test "$test_name" "$command"
 
     previous_ext="$current_ext"

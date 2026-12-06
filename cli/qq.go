@@ -250,6 +250,8 @@ func slurpSources(sources []source, preserveKeyOrder bool) ([]any, error) {
 func run(args []string, opts options) int {
 	codec.SetDisableAutoConvert(opts.noAutoConvert)
 	defer codec.SetDisableAutoConvert(false)
+	defer keyorder.Disable()
+	defer qqyaml.SetIndent(2)
 	if err := validateOptions(opts); err != nil {
 		fmt.Println("Error:", err)
 		return 1

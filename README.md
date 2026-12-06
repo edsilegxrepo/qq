@@ -113,7 +113,7 @@ qq --completion zsh > "${fpath[1]}/_qq"
 
 > [!NOTE]
 > **Key Order, Auto-Coercion, and Raw Strings**:
-> * **`--preserve-key-order` / `-k`**: Preserves the original key/column sequence of structured data (JSON, JSONL, YAML, CSV, TSV, XML) on output, preventing default alphabetical sorting.
+> * **`--preserve-key-order` / `-k`**: Preserves the original key/column sequence of structured data (JSON, JSONC, JSONL, YAML, CSV, TSV, XML) on output, preventing default alphabetical sorting.
 > * **`--no-auto-convert`**: Disables automatic type coercion of strings (like `"T"`, `"F"`, `"1"`, `"0"`, `"true"`) during parsing of CSV, TSV, XML, INI, Gron, and Line formats, keeping them as raw strings.
 > * **`--raw-output` / `-r`**: Outputs strings directly without escaping and surrounding quotes, useful for downstream processing in shell scripts.
 >

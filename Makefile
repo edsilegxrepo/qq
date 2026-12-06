@@ -6,8 +6,8 @@ else
 endif
 DESTDIR = ~/.local/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS = -X github.com/JFryy/qq/cli.Version=$(VERSION)
-GO_OPTS = -trimpath -buildmode=pie -s -w
+LDFLAGS = -s -w -X github.com/JFryy/qq/cli.Version=$(VERSION)
+GO_OPTS = -trimpath -buildmode=pie
 
 all: build
 
@@ -15,7 +15,7 @@ build:
 	go build -ldflags "$(LDFLAGS)" $(GO_OPTS) -o bin/$(BINARY) $(SRC)
 
 test: build
-	./tests/test.sh
+	bash ./tests/test.sh
 	go test ./... -v -cover
 
 lint:

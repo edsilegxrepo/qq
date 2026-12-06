@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -245,8 +247,13 @@ func TestEditInPlace(t *testing.T) {
 	os.WriteFile(yamlFile, []byte("spec:\n  replicas: 1\n"), 0o640)
 	os.WriteFile(jsonFile, []byte(`{"version":"1.0.0"}`), 0o600)
 	link := filepath.Join(dir, "link.yaml")
+	hasSymlink := true
 	if err := os.Symlink(yamlFile, link); err != nil {
-		t.Fatal(err)
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+		hasSymlink = false
+		t.Logf("skipping symlink checks on Windows: %v", err)
 	}
 
 	edit := func(expr string, opts options, files ...string) error {
@@ -263,17 +270,25 @@ func TestEditInPlace(t *testing.T) {
 		return editInPlace(code, env, sources, opts, -1)
 	}
 
-	if err := edit(`.spec.replicas = 3`, options{}, link); err != nil {
+	target := yamlFile
+	if hasSymlink {
+		target = link
+	}
+	if err := edit(`.spec.replicas = 3`, options{}, target); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(yamlFile); string(got) != "spec:\n  replicas: 3\n" {
 		t.Errorf("yaml = %q", got)
 	}
-	if info, _ := os.Lstat(link); info.Mode()&os.ModeSymlink == 0 {
-		t.Error("symlink was replaced")
+	if hasSymlink {
+		if info, _ := os.Lstat(link); info.Mode()&os.ModeSymlink == 0 {
+			t.Error("symlink was replaced")
+		}
 	}
-	if info, _ := os.Stat(yamlFile); info.Mode().Perm() != 0o640 {
-		t.Errorf("permissions = %v, want 0640", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(yamlFile); info.Mode().Perm() != 0o640 {
+			t.Errorf("permissions = %v, want 0640", info.Mode().Perm())
+		}
 	}
 
 	if err := edit(`.version = "1.2.0"`, options{}, jsonFile); err != nil {
@@ -291,7 +306,7 @@ func TestEditInPlace(t *testing.T) {
 		{`., .`, options{}, "exactly one result per file, got 2"},
 		{`empty`, options{}, "exactly one result per file, got 0"},
 		{`.`, options{outputType: "yaml", outputSet: true}, "in their own format"},
-		{`if input_filename == "` + jsonFile + `" then error("boom") else . end`, options{}, "boom"},
+		{`if input_filename == ` + strconv.Quote(jsonFile) + ` then error("boom") else . end`, options{}, "boom"},
 	}
 	for _, tt := range errorCases {
 		beforeYAML, _ := os.ReadFile(yamlFile)
@@ -311,13 +326,25 @@ func TestEditInPlace(t *testing.T) {
 	if err := os.Link(yamlFile, hardLink); err != nil {
 		t.Fatal(err)
 	}
+	sameFiles := []string{hardLink}
+	if hasSymlink {
+		sameFiles = append(sameFiles, link)
+	}
 	wd, _ := os.Getwd()
-	relative, _ := filepath.Rel(wd, yamlFile)
-	for _, other := range []string{link, hardLink, relative} {
+	if relative, err := filepath.Rel(wd, yamlFile); err == nil {
+		sameFiles = append(sameFiles, relative)
+	}
+	for _, other := range sameFiles {
 		if err := edit(`.`, options{}, yamlFile, other); err == nil || !strings.Contains(err.Error(), "are the same file") {
 			t.Errorf("same file as %s: error = %v", other, err)
 		}
 	}
+	t.Run("same file relative path", func(t *testing.T) {
+		t.Chdir(dir)
+		if err := edit(`.`, options{}, yamlFile, filepath.Base(yamlFile)); err == nil || !strings.Contains(err.Error(), "are the same file") {
+			t.Errorf("same file as relative %s: error = %v", filepath.Base(yamlFile), err)
+		}
+	})
 	os.Remove(hardLink)
 
 	// TOML cannot hold an integer above int64; the file must not be rewritten.

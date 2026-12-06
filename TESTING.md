@@ -88,7 +88,7 @@ The test suite evaluates both **positive paths** (valid syntax, supported transf
 sequenceDiagram
     autonumber
     participant Runner as Test Runner (go test / test.sh)
-    participant CLI as CLI Layer (CreateRootCmd / handleCommand)
+    participant CLI as CLI Layer (CreateRootCmd / run)
     participant Codec as Codec Engine (Unmarshal / Marshal)
     participant Engine as gojq Query Engine
     participant Output as Formatter / Stdout / Exit Handler
@@ -142,7 +142,7 @@ sequenceDiagram
 
 | Component | Minimum Version | Purpose |
 | :--- | :--- | :--- |
-| **Go Toolchain** | `go 1.25+` | Compilation and execution of native unit and integration test packages. |
+| **Go Toolchain** | `go 1.26+` | Compilation and execution of native unit and integration test packages. |
 | **Bash Shell** | `bash 4.0+` / `sh` | Execution of end-to-end matrix transcoding script [`tests/test.sh`](file:///e:/data/devel/build/code/public/qq/tests/test.sh). |
 | **jq Utility** | `jq 1.6+` | Required by `tests/test.sh` for external golden assertion comparisons. |
 | **PowerShell** | `PowerShell 5.1+` or `PS 7+` | Standard execution shell on Windows environments. |
@@ -183,8 +183,11 @@ The test suite is structured alongside production code across `cli/`, `codec/`, 
 ```
 qq/
 ├── cli/
+│   ├── features_test.go              # --arg/--argjson, -n, -f, --indent, -c, -w & completion tests
+│   ├── helpers_test.go               # Shared test helpers (mustCompile, runToStdout)
 │   ├── integration_test.go           # End-to-end integration tests for queries, flags & edge cases
-│   ├── qq_test.go                    # CLI root command, flag parsing & handleCommand tests
+│   ├── keyorder_test.go              # Key order preservation & pass-through tests across formats
+│   ├── qq_test.go                    # CLI root command, flag parsing & run() tests
 │   ├── slurp_test.go                 # Slurp mode aggregation tests across multiple inputs
 │   ├── stream_test.go                # Streaming query execution & filter tests
 │   └── version_test.go               # Version resolution & fallback tests
@@ -206,6 +209,7 @@ qq/
 │   │   ├── gron_test.go              # Gron path assignment flattening & reconstruct tests
 │   │   └── unmarshal_errors_test.go  # Gron malformed assignment syntax error tests
 │   ├── hcl/
+│   │   ├── decode_test.go            # Direct hclsyntax HCL body, block & expression tests
 │   │   ├── expressions_test.go       # HCL expression & interpolation token tests
 │   │   ├── hcl_test.go               # HCL / Terraform body & block parsing tests
 │   │   ├── integration_test.go       # HCL to JSON/YAML integration tests
@@ -221,6 +225,8 @@ qq/
 │   │   └── jsonc_test.go             # JSON with comments (single & multi-line) tests
 │   ├── jsonl/
 │   │   └── jsonl_test.go             # JSON Lines newline-delimited record tests
+│   ├── keyorder/
+│   │   └── keyorder_test.go          # Key order registry, merge & fallback sorting tests
 │   ├── line/
 │   │   └── line_test.go              # Plaintext line stream unmarshal tests
 │   ├── msgpack/
@@ -237,16 +243,17 @@ qq/
 │   ├── tsv/
 │   │   └── tsv_test.go               # Tab-separated value serialization & header tests
 │   ├── util/
-│   │   └── util_test.go              # Value coercion, type parsing & order tracking tests
+│   │   └── util_test.go              # Value coercion, type parsing & number normalization tests
 │   ├── xml/
 │   │   └── xml_test.go               # XML element hierarchy, attributes & key order tests
 │   └── yaml/
+│       ├── timestamp_test.go         # YAML timestamp value & key normalization tests
 │       └── yaml_test.go              # YAML 1.2, multi-document (---) & key order tests
 ├── internal/
 │   └── tui/
 │       └── interactive_test.go       # Interactive REPL model & tea.Msg update loop tests
 └── tests/
-    ├── test.sh                       # 340+ pairwise format transcoding matrix runner
+    ├── test.sh                       # 360+ CLI, option & pairwise format conversion tests
     └── test.*                        # 22 realistic test fixture files across all formats
 ```
 
@@ -490,7 +497,7 @@ make test
 ### Adding Tests for a New Codec
 When introducing support for a new configuration format:
 1. Create `codec/<newformat>/<newformat>_test.go` with unit tests for `Marshal` and `Unmarshal`.
-2. Ensure both default unmarshaling and key order preservation (`util.PreserveKeyOrder = true`) are tested.
+2. Ensure both default unmarshaling and key order preservation (`keyorder.Enable()` / `keyorder.Disable()`) are tested.
 3. Test string coercion behavior under `util.DisableAutoConvert = true`.
 4. Add a test fixture file in [`tests/test.<newformat>`](file:///e:/data/devel/build/code/public/qq/tests).
 5. Update [`codec/codec_test.go`](file:///e:/data/devel/build/code/public/qq/codec/codec_test.go) (`TestGetEncodingType`, `TestIsBinaryFormat`).
@@ -515,8 +522,8 @@ When introducing support for a new configuration format:
   ```
 
 #### 3. Subprocess Calls Exiting Test Runner
-- **Cause**: Calling `handleCommand` or `cobra.Command.Execute()` without mocking `osExit`.
-- **Fix**: Use `withMockExit` helper in [`cli/qq_test.go`](file:///e:/data/devel/build/code/public/qq/cli/qq_test.go) to intercept `osExit` calls via panic-recover.
+- **Cause**: Calling `cmd.Execute()` directly when testing CLI flags like `--version` or `--help` invokes `os.Exit`.
+- **Fix**: Call `run(args, options{...})` directly in [`cli/qq_test.go`](file:///e:/data/devel/build/code/public/qq/cli/qq_test.go), which returns the integer exit code without terminating the test process.
 
 #### 4. `tests/test.sh` Fails with Missing Dependencies
 - **Cause**: `bin/qq` binary not compiled, or `jq` utility not found in `$PATH`.

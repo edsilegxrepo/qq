@@ -73,24 +73,29 @@ graph TD
 Rather than coupling format transformations, `qq` maps format extensions to an `Encoding` struct defining unmarshaling and marshaling strategies. This mapping is registered in [Codecs](codec/codec.go#L146).
 
 #### Key Preservation Strategy
-Standard Go map unmarshaling is non-deterministic and discards key order, sorting keys alphabetically during serialization. `qq` implements an order preservation mechanism. In [codec/util/order.go](codec/util/order.go), `util.SetKeyOrder` stores the key sequence of maps during unmarshaling, indexed by the memory pointer of the map representation:
+Standard Go map unmarshaling is non-deterministic and discards key order, sorting keys alphabetically during serialization. `qq` implements an order preservation mechanism in [codec/keyorder/keyorder.go](codec/keyorder/keyorder.go) (`keyorder.Enable`, `keyorder.Record`, `keyorder.StopRecording`, `keyorder.Keys`, and `keyorder.Disable`). During input decoding, decoders record each map's key sequence keyed by its pointer address while retaining a reference to the map so GC cannot reuse the address:
 
 ```go
-// codec/util/order.go: Pointer-based mapping for tracking original key order
-var (
-	keyOrderingMu sync.RWMutex                  // Read-write mutex securing concurrent access
-	keyOrdering   = make(map[uintptr][]string)  // Maps memory pointer to ordered slice of keys
-)
+// codec/keyorder/keyorder.go: Retain map references alongside recorded key order
+type entry struct {
+	m    map[string]any
+	keys []string
+}
 
-// SetKeyOrder saves the key order based on map's unsafe pointer address
-func SetKeyOrder(ptr uintptr, keys []string) {
-	keyOrderingMu.Lock()                  // Acquire exclusive lock
-	keyOrdering[ptr] = keys               // Register key order for map pointer
-	keyOrderingMu.Unlock()                // Release lock
+func Record(m map[string]any, keys []string) {
+	if len(m) < 2 {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !recording {
+		return
+	}
+	entries[address(m)] = entry{m: m, keys: keys}
 }
 ```
 
-During serialization, the JSON and YAML codecs call [GetKeyOrder](codec/util/order.go#L26). If the pointer matches, keys are emitted in their original sequence. If not, they default to alphabetical order.
+`keyorder.StopRecording()` is called once input decoding completes so subsequent output formatting/round-trip checks do not pollute the registry, and `run()` defers `keyorder.Disable()` on exit. During serialization, supported encoders (`json`, `jsonl`, `yaml`, `xml`, `csv`, `tsv`) call `keyorder.Keys(m)` so objects passed through unchanged preserve input order while newly created or modified objects fall back to sorted keys.
 
 #### Stream Processing Architecture
 To avoid loading multi-gigabyte payloads into memory, [StreamParser](codec/stream.go#L15) implements an asynchronous producer-consumer loop. Formats are parsed sequentially, emitting path-value pairs into a buffered channel:
@@ -120,7 +125,7 @@ func StreamParser(reader io.Reader, inputType EncodingType) (<-chan any, <-chan 
 
 ### Key Assumptions
 
-1. **Short Execution Lifespan**: Since the CLI tool runs as a transient utility, memory allocations (specifically the pointer-based map key ordering registry) are reclaimed on process exit. Long-running executions do not automatically prune the pointer cache unless [ClearKeyOrder](codec/util/order.go#L34) is explicitly triggered.
+1. **Short Execution Lifespan**: Since the CLI tool runs as a transient utility, recorded key-order entries live only for the duration of a query and are cleared at the end of `run()` via `defer keyorder.Disable()`.
 2. **Schema Invariance**: Binary formats (e.g., Avro, Proto) assume that incoming payloads are self-describing (e.g., Avro Object Container Files) or that structural parameters are provided.
 3. **Interactive Mode Buffer Decoupling**: The TUI in [internal/tui/interactive.go](internal/tui/interactive.go) decodes its internal live preview state buffer using `json.Unmarshal`. To prevent unmarshaling failures when targeting non-JSON formats (e.g. YAML, XML, TOML), the CLI controller always initializes the interactive state buffer as JSON, and converts to the target output format only upon graceful exit.
 4. **Streaming Mode Output Serialization**: When running in `--stream` mode, output elements are always serialized and emitted as compact JSON lines (matching standard `jq --stream` behavior) regardless of the `-o` / `--output` flag setting.
@@ -233,18 +238,18 @@ The table below summarizes the compatibility rules and constraints when converti
 
 ### Operational Flow
 
-1. **Initialization**: [main.go](main.go) handles OS signals and passes execution to [CreateRootCmd](cli/qq.go#L20).
-2. **Command and Flags Evaluation**: Cobra parses arguments in [handleCommand](cli/qq.go#L71). The parameters `--stream`, `--interactive`, and `--slurp` are verified for mutual exclusivity.
+1. **Initialization**: [main.go](main.go) handles OS signals, passes execution to [CreateRootCmd](cli/qq.go#L43), and normalizes jq-style `--arg`/`--argjson` arguments via [NormalizeArgs](cli/args.go#L15).
+2. **Command and Flags Evaluation**: Cobra parses flags into `options` and invokes `run()` in [cli/qq.go](cli/qq.go#L250). [validateOptions](cli/qq.go#L116) enforces mutual exclusions (`--stream`, `--interactive`, `--slurp`, `--preserve-key-order`, `--null-input`, `--in-place`, `--raw-output`, `--exit-status`, `--from-file`) and `--indent` bounds (`0-7`).
 3. **Format Detection**:
-   - If `-i` / `--input` is set, it overrides the auto-detection.
-   - If not set and a file argument is provided, the input format is inferred from the extension via [inferFileType](cli/qq.go#L285).
-   - Otherwise, the format defaults to JSON.
+   - In [inputSources](cli/qq.go#L187), `-i` / `--input` overrides extension inference when explicitly set.
+   - Otherwise, each positional file argument's format is inferred from its extension via [inferFileType](cli/qq.go#L436) (defaulting to JSON for stdin).
 4. **Ingestion and Routing**:
-   - **Stream Mode**: Invokes [executeStreamingQuery](cli/qq.go#L417). It launches a channel-based parser to execute the query concurrently.
-   - **Interactive Mode**: Loads the entire dataset into memory, marshals it as JSON for the live TUI preview buffer, and calls [Interact](internal/tui/interactive.go#L319) to run the interactive REPL. The final query result is converted to the target output format on exit.
-   - **Slurp Mode**: Processes all incoming values into an array using [slurpInputs](cli/qq.go#L345) before execution.
-   - **Standard Mode**: Unmarshals the input using the selected codec.
-5. **Execution & Rendering**: The JQ query is parsed and executed via `gojq.Query.Run`. Results are serialized by the output codec and printed. If the target is a terminal and `--monochrome-output` is false, the text is highlighted using Chroma in [PrettyFormat](codec/stdout.go#L14).
+   - **Stream Mode (`--stream`)**: Invokes [executeStreamingQuery](cli/qq.go#L504), launching a channel-based parser per source to emit path-value pairs.
+   - **In-Place Mode (`--in-place` / `-w`)**: Calls [editInPlace](cli/inplace.go#L32), verifying single-result round-trip fidelity before atomically writing each file in its original format.
+   - **Interactive Mode (`--interactive` / `-I`)**: Loads the dataset (or `nil` with `-n`), marshals it as JSON for the live TUI preview buffer, and calls [Interact](internal/tui/interactive.go#L325) to run the REPL. The final query result is converted to the target output format on exit.
+   - **Slurp Mode (`--slurp` / `-s`)**: Combines values from all inputs via [slurpSources](cli/qq.go#L228) / [slurpInputs](cli/qq.go#L445) into a single array.
+   - **Standard & Null-Input Mode**: Decodes each source sequentially via [decodeSource](cli/qq.go#L211) (or runs against `nil` with `-n`), binding `input_filename`, `$ARGS`, and `--arg`/`--argjson` variables via [newQueryEnv](cli/args.go#L92).
+5. **Execution & Rendering**: The compiled `gojq.Code` is executed via `code.Run(data, env.values...)`. Results are formatted by `printer` in [cli/output.go](cli/output.go) (applying `--compact-output`, `--indent`, and YAML `---` document separators) and syntax-highlighted when appropriate via [PrettyFormat](codec/stdout.go).
 
 ### Sequence Diagram
 
@@ -287,27 +292,27 @@ The project relies on the following direct dependencies:
 - **Command-line Interface**:
   - `github.com/spf13/cobra` (v1.10.2): Handles command-line arguments, flag parsing, and help text generation.
 - **Query Evaluation Engine**:
-  - `github.com/itchyny/gojq` (v0.12.19): Pure Go implementation of JQ, providing query parsing and execution.
+  - `github.com/itchyny/gojq` (v0.12.20): Pure Go implementation of JQ, providing query parsing and execution.
 - **Serialization and Codecs**:
-  - `github.com/goccy/go-json` (v0.10.6): High-performance JSON parser.
-  - `go.yaml.in/yaml/v4` (v4.0.0-rc.6): YAML encoder/decoder.
+  - `github.com/goccy/go-json` (v0.12.0): High-performance JSON parser.
+  - `go.yaml.in/yaml/v4` (v4.0.0): YAML encoder/decoder.
   - `github.com/BurntSushi/toml` (v1.6.0): TOML support.
   - `github.com/clbanning/mxj/v2` (v2.7.0): XML-to-Map unmarshaling and marshaling.
-  - `github.com/hashicorp/hcl/v2` (v2.24.0) & `github.com/tmccombs/hcl2json` (v0.6.9): HCL/Terraform parser.
-  - `github.com/fxamacker/cbor/v2` (v2.9.2): CBOR parser.
+  - `github.com/hashicorp/hcl/v2` (v2.25.0) & `github.com/zclconf/go-cty` (v1.20.0): Direct HCL/Terraform parser and value representation.
+  - `github.com/fxamacker/cbor/v2` (v2.10.0): CBOR parser.
   - `github.com/hamba/avro/v2` (v2.31.0): Apache Avro decoder.
   - `github.com/apache/arrow/go/v16` (v16.1.0): Apache Parquet parsing.
   - `github.com/vmihailenco/msgpack/v5` (v5.4.1): MessagePack integration.
-  - `gopkg.in/ini.v1` (v1.67.3): INI configuration support.
-  - `golang.org/x/net` (v0.57.0): HTML parsing.
+  - `gopkg.in/ini.v1` (v1.68.0): INI configuration support.
+  - `golang.org/x/net` (v0.63.0): HTML parsing.
 - **Interactive UI (TUI)**:
-  - `github.com/charmbracelet/bubbletea` (v1.3.10): TUI lifecycle manager.
-  - `github.com/charmbracelet/bubbles` (v1.0.0): Viewports and textareas.
-  - `github.com/charmbracelet/lipgloss` (v1.1.0): Terminal layout styling.
+  - `github.com/charmbracelet/bubbletea` (v1.3.11): TUI lifecycle manager.
+  - `github.com/charmbracelet/bubbles` (v1.0.1): Viewports and textareas.
+  - `github.com/charmbracelet/lipgloss` (v1.1.1): Terminal layout styling.
 - **Colorization and Terminal State**:
   - `github.com/alecthomas/chroma` (v0.10.0): Syntax highlighting.
   - `github.com/fatih/color` (v1.19.0): ANSI escape codes.
-  - `github.com/mattn/go-isatty` (v0.0.22): TTY detection.
+  - `github.com/mattn/go-isatty` (v0.0.24): TTY detection.
 
 ---
 
@@ -635,7 +640,7 @@ This repository contains several enhancements, feature additions, and bug fixes 
 
 | Feature / Improvement | Description of Changes | Architectural Justification & Reason Why |
 | :--- | :--- | :--- |
-| **Key Order Preservation** (`-k` / `--preserve-key-order`) | Implements a pointer-based registry in [codec/util/order.go](codec/util/order.go) to track the sequence of map keys during unmarshaling. When encoding back to JSON, YAML, XML, CSV, or TSV, keys are marshaled in their original order. | **Justification**: Standard Go maps are non-deterministic and sort keys alphabetically during serialization. For configurations, this rearranges fields, destroying logical grouping and developer formatting. Tracking key addresses ensures output structures remain stable. |
+| **Key Order Preservation** (`-k` / `--preserve-key-order`) | Uses [codec/keyorder/keyorder.go](codec/keyorder/keyorder.go) to retain map references and key sequences during input decoding so unchanged objects emit keys in their original order across JSON, JSONL, YAML, XML, CSV, and TSV (supporting JSON, JSONC, JSONL, YAML, XML, CSV, and TSV inputs). | **Justification**: Standard Go maps are non-deterministic and sort keys alphabetically during serialization. Keeping map references alive avoids pointer-reuse collisions while leaving newly constructed or modified objects sorted. |
 | **Disable Auto-Coercion** (`--no-auto-convert`) | Bypasses automatic string-to-type parsing (e.g., converting `"true"` or `"1"` to boolean/number) for CSV, TSV, XML, INI, Gron, and Text inputs. | **Justification**: Protects data schema integrity (e.g., preventing zip codes or phone numbers from being parsed into floats). It also optimizes performance by skipping string manipulation and type parsing steps. |
 | **Decoupled Interactive REPL** (`-I` / `--interactive`) | Decouples the live query state buffer inside the interactive TUI from the final output format. The TUI always handles its internal state as JSON, and formats the output to the target format (e.g., YAML, TOML) only on graceful exit. | **Justification**: Upstream coupled the REPL buffer directly to the output codec, leading to parsing errors inside the TUI when query prototyping over non-JSON target types. |
 | **Compiler Version Injection** | Refactored the version injection mechanism to use Go compiler `-ldflags "-X '...Version=$(VERSION)'"` in the `Makefile` rather than mutating source code dynamically using `sed` in CI. | **Justification**: Prevents untracked file modifications during build processes, simplifies packaging, and improves reproducibility across different operating systems. |
