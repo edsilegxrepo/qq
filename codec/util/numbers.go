@@ -1,9 +1,12 @@
 package util
 
-import "math"
+import (
+	"encoding/base64"
+	"math"
+)
 
-// NormalizeNumbers converts sized Go integer and float types from binary
-// decoders into int and float64, the numeric types gojq accepts.
+// NormalizeNumbers converts sized Go integer, float, and byte-slice types from
+// binary decoders into int, float64, and base64 string, which gojq accepts.
 func NormalizeNumbers(value any) any {
 	switch v := value.(type) {
 	case int8:
@@ -29,6 +32,8 @@ func NormalizeNumbers(value any) any {
 		return normalizeUint(v)
 	case float32:
 		return float64(v)
+	case []byte:
+		return base64.StdEncoding.EncodeToString(v)
 	case map[string]any:
 		for key, item := range v {
 			v[key] = NormalizeNumbers(item)

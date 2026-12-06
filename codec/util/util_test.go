@@ -30,7 +30,9 @@ func TestNormalizeNumbers(t *testing.T) {
 	input := map[string]any{
 		"int":   int64(42),
 		"float": float64(3.14),
-		"slice": []any{uint(10), uint64(100)},
+		"bytes": []byte{0x30},
+		"empty": []byte{},
+		"slice": []any{uint(10), uint64(100), []byte("hi")},
 	}
 	normalized := NormalizeNumbers(input)
 	m, ok := normalized.(map[string]any)
@@ -39,5 +41,15 @@ func TestNormalizeNumbers(t *testing.T) {
 	}
 	if m["int"] != 42 {
 		t.Errorf("expected normalized int 42, got %v", m["int"])
+	}
+	if m["bytes"] != "MA==" {
+		t.Errorf("expected base64 'MA==', got %#v", m["bytes"])
+	}
+	if m["empty"] != "" {
+		t.Errorf("expected empty string for empty bytes, got %#v", m["empty"])
+	}
+	sl := m["slice"].([]any)
+	if sl[2] != "aGk=" {
+		t.Errorf("expected base64 'aGk=', got %#v", sl[2])
 	}
 }

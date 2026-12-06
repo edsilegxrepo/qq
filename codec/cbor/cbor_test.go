@@ -3,6 +3,8 @@ package cbor
 import (
 	"reflect"
 	"testing"
+
+	"github.com/itchyny/gojq"
 )
 
 func TestCborCodec(t *testing.T) {
@@ -62,6 +64,7 @@ func TestCodecUnmarshal(t *testing.T) {
 		{"false", []byte{0xf4}, false},
 		{"null", []byte{0xf6}, nil},
 		{"text", []byte{0x62, 'h', 'i'}, "hi"},
+		{"bytes", []byte{0x41, 0x30}, "MA=="},
 		{
 			"nested map and array",
 			[]byte{0xa1, 0x65, 'i', 't', 'e', 'm', 's', 0x82, 0x01, 0xa1, 0x62, 'o', 'k', 0xf5},
@@ -147,5 +150,29 @@ func TestCodecUnmarshalInvalidInput(t *testing.T) {
 				t.Errorf("Unmarshal(%x) succeeded, want error", tt.data)
 			}
 		})
+	}
+}
+
+func TestCodec_BinaryGojqSafe(t *testing.T) {
+	// Nested map with a CBOR byte string: {"bin": h'30'}
+	raw := []byte{0xa1, 0x63, 'b', 'i', 'n', 0x41, 0x30}
+	var got any
+	if err := (&Codec{}).Unmarshal(raw, &got); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	q, err := gojq.Parse("[(.bin | type), tojson]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, ok := q.Run(got).Next()
+	if !ok {
+		t.Fatal("query returned no result")
+	}
+	if err, isErr := res.(error); isErr {
+		t.Fatalf("query returned error: %v", err)
+	}
+	want := []any{"string", `{"bin":"MA=="}`}
+	if !reflect.DeepEqual(res, want) {
+		t.Errorf("query = %#v, want %#v", res, want)
 	}
 }

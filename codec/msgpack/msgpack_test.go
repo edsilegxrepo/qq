@@ -2,6 +2,8 @@ package msgpack
 
 import (
 	"testing"
+
+	"github.com/itchyny/gojq"
 )
 
 func TestCodec_Marshal(t *testing.T) {
@@ -163,5 +165,27 @@ func TestCodec_RoundTrip(t *testing.T) {
 				t.Errorf("Round trip failed: got nil, want non-nil")
 			}
 		})
+	}
+}
+
+func TestCodec_BinaryGojqSafe(t *testing.T) {
+	c := &Codec{}
+	var got any
+	if err := c.Unmarshal([]byte{0xc4, 0x01, 0x30}, &got); err != nil {
+		t.Fatalf("Unmarshal failed: %v", err)
+	}
+	if got != "MA==" {
+		t.Fatalf("got %#v, want %q", got, "MA==")
+	}
+	q, err := gojq.Parse("[type, tojson]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, ok := q.Run(got).Next()
+	if !ok {
+		t.Fatal("query returned no result")
+	}
+	if err, isErr := res.(error); isErr {
+		t.Fatalf("query returned error: %v", err)
 	}
 }
