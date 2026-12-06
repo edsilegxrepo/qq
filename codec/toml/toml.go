@@ -145,6 +145,6 @@ func isWholeFloat(f float64) bool {
 	if f != math.Trunc(f) {
 		return false
 	}
-	// int64 range
-	return f >= math.MinInt64 && f <= math.MaxInt64
+	// int64 range: math.MaxInt64 converts up to 0x1p63 in float64, which would overflow int64(f).
+	return f >= math.MinInt64 && f < 0x1p63
 }

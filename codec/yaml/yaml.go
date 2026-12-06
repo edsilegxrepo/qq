@@ -277,15 +277,7 @@ func normalizeTypes(val any) (any, error) {
 	switch v := val.(type) {
 	case time.Time:
 		return timestampString(v), nil
-	case uint:
-		return int(v), nil
-	case uint8:
-		return int(v), nil
-	case uint16:
-		return int(v), nil
-	case uint32:
-		return int(v), nil
-	case uint64:
+	case uint, uint8, uint16, uint32, uint64:
 		return util.NormalizeNumbers(v), nil
 	case map[string]any:
 		result := make(map[string]any, len(v))

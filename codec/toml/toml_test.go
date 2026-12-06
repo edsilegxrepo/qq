@@ -120,6 +120,9 @@ func TestIsWholeFloat(t *testing.T) {
 		{math.NaN(), false},
 		{math.Inf(1), false},
 		{math.Inf(-1), false},
+		{math.MinInt64, true},
+		{math.Nextafter(0x1p63, 0), true},
+		{0x1p63, false},               // float64(math.MaxInt64) rounds up to 2^63, outside int64
 		{math.MaxInt64 + 1e20, false}, // out of int64 range
 	}
 
