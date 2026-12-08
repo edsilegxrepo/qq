@@ -9,7 +9,7 @@ import (
 
 	qqjson "github.com/JFryy/qq/codec/json"
 	"github.com/JFryy/qq/codec/util"
-	"github.com/hamba/avro/v2/ocf"
+	"github.com/iskorotkov/avro/v2/ocf"
 )
 
 type Codec struct{}

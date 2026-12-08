@@ -157,7 +157,7 @@ Key libraries leveraged in testing:
 - **TOML Parsing**: [`github.com/pelletier/go-toml/v2`](https://github.com/pelletier/go-toml)
 - **XML Mapping**: [`github.com/clbanning/mxj/v2`](https://github.com/clbanning/mxj)
 - **Binary Formats**:
-  - Avro: [`github.com/hamba/avro/v2`](https://github.com/hamba/avro)
+  - Avro: [`github.com/iskorotkov/avro/v2`](https://github.com/iskorotkov/avro)
   - CBOR: [`github.com/fxamacker/cbor/v2`](https://github.com/fxamacker/cbor)
   - Msgpack: [`github.com/vmihailenco/msgpack/v5`](https://github.com/vmihailenco/msgpack)
   - Parquet: [`github.com/parquet-go/parquet-go`](https://github.com/parquet-go/parquet-go)

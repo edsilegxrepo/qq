@@ -300,7 +300,7 @@ The project relies on the following direct dependencies:
   - `github.com/clbanning/mxj/v2` (v2.7.0): XML-to-Map unmarshaling and marshaling.
   - `github.com/hashicorp/hcl/v2` (v2.25.0) & `github.com/zclconf/go-cty` (v1.20.0): Direct HCL/Terraform parser and value representation.
   - `github.com/fxamacker/cbor/v2` (v2.10.0): CBOR parser.
-  - `github.com/hamba/avro/v2` (v2.31.0): Apache Avro decoder.
+  - `github.com/iskorotkov/avro/v2` (v2.35.0): Apache Avro decoder.
   - `github.com/apache/arrow/go/v16` (v16.1.0): Apache Parquet parsing.
   - `github.com/vmihailenco/msgpack/v5` (v5.4.1): MessagePack integration.
   - `gopkg.in/ini.v1` (v1.68.0): INI configuration support.
