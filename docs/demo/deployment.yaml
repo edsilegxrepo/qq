@@ -16,8 +16,12 @@ spec:
       labels:
         app: checkout
     spec:
+      securityContext:
+        runAsNonRoot: true #:
       containers:
-        - name: api
+        - securityContext:
+            allowPrivilegeEscalation: false
+          name: api
           image: ghcr.io/acme/checkout:1.14.2
           ports:
             - containerPort: 8080
@@ -30,7 +34,9 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
-        - name: envoy
+        - securityContext:
+            allowPrivilegeEscalation: false
+          name: envoy
           image: envoyproxy/envoy:v1.31.0
           ports:
             - containerPort: 9901

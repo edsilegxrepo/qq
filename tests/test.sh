@@ -4,7 +4,7 @@ set -eo pipefail
 
 # Select platform binary (avoids picking an ELF bin/qq on Windows when both exist)
 case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*) QQ_BIN="bin/qq.exe" ;;
+  MINGW* | MSYS* | CYGWIN*) QQ_BIN="bin/qq.exe" ;;
   *) QQ_BIN="bin/qq" ;;
 esac
 
